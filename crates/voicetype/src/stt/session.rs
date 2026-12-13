@@ -1,20 +1,17 @@
-//! The ChatGPT session.
+//! The ChatGPT session of VoiceType.
 //!
-//! Two sources are known, and both of them are the user's own sign-in:
+//! The session is the user's own sign-in: `voicetype login` opens the page
+//! of the sign-in in the browser, the user signs in with their ChatGPT
+//! account and the session comes back to VoiceType (see [`super::login`]).
+//! VoiceType keeps it in its own configuration directory, mode 0600, and
+//! renews it by itself.
 //!
-//! * the Codex CLI keeps the session of the ChatGPT account in a file
-//!   (`$CODEX_HOME/auth.json`, by default `~/.codex/auth.json`);
-//! * the browser session can be handed over as a cURL copied from the
-//!   developer tools of `chatgpt.com` — it carries the token, the account
-//!   and the cookies of the browser.
-//!
-//! VoiceType keeps a copy of the session in its own configuration
-//! directory: the backend then works even when the Codex CLI is not
-//! installed, and `voicetype logout` has something of its own to remove.
-//! The session of the Codex CLI is never touched.
+//! A second way in is offered for the people who prefer the session of
+//! their browser: a request of `chatgpt.com` copied as a cURL carries the
+//! token, the account and the cookies of the browser.
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
@@ -29,8 +26,10 @@ pub struct Credentials {
     pub expires_at: Option<f64>,
     /// The cookies of a browser session; empty for the session of the CLI.
     pub cookies: String,
-    /// The device id of a browser session; empty for the session of the CLI.
+    /// The device id of a browser session; empty for the sign-in of VoiceType.
     pub device_id: String,
+    /// The token that renews the session.
+    pub refresh_token: String,
 }
 
 impl Credentials {
@@ -43,6 +42,7 @@ impl Credentials {
                 .and_then(|claims| claims.get("exp").and_then(|v| v.as_f64())),
             cookies: String::new(),
             device_id: String::new(),
+            refresh_token: String::new(),
         }
     }
 
@@ -71,44 +71,21 @@ fn now() -> f64 {
         .unwrap_or(0.0)
 }
 
-/// The file the Codex CLI keeps its session in.
-pub fn codex_auth_file() -> PathBuf {
-    let home = crate::config::expanduser(Path::new("~"));
-    match std::env::var("CODEX_HOME") {
-        Ok(value) if !value.trim().is_empty() => PathBuf::from(value.trim()).join("auth.json"),
-        _ => home.join(".codex").join("auth.json"),
-    }
-}
-
 /// The file VoiceType keeps its copy of the session in.
 pub fn session_file() -> PathBuf {
     crate::config::config_dir().join("chatgpt.json")
 }
 
-/// Read the session: VoiceType's own copy first, the Codex CLI's second.
+/// Read the session of VoiceType.
 pub fn load_session() -> Result<Credentials, String> {
     let own = session_file();
-    if own.exists() {
-        match std::fs::read_to_string(&own) {
-            Ok(data) => return decode_own(&data),
-            Err(e) => {
-                crate::log::get_logger("stt.chatgpt")
-                    .warning(&format!("the session file could not be read: {e}"));
-            }
-        }
-    }
-    let codex = codex_auth_file();
-    let data = std::fs::read_to_string(&codex).map_err(|_| {
+    let data = std::fs::read_to_string(&own).map_err(|_| {
         format!(
-            "not signed in — run `voicetype login` (the Codex CLI keeps its session in {})",
-            codex.display()
+            "not signed in — run `voicetype login` (the session is kept in {})",
+            own.display()
         )
     })?;
-    let credentials = decode_codex(&data)?;
-    // The session of the CLI is good enough to use; keep a copy of it, so
-    // the backend does not depend on the CLI being installed.
-    let _ = save_session(&credentials);
-    Ok(credentials)
+    decode_own(&data)
 }
 
 /// Decode VoiceType's own copy of a session.
@@ -141,35 +118,12 @@ pub fn decode_own(data: &str) -> Result<Credentials, String> {
             .and_then(|v| v.as_str())
             .unwrap_or_default()
             .to_string(),
+        refresh_token: value
+            .get("refresh_token")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string(),
     })
-}
-
-/// Decode the session file of the Codex CLI.
-pub fn decode_codex(data: &str) -> Result<Credentials, String> {
-    let value: Value =
-        serde_json::from_str(data).map_err(|e| format!("the session file is broken: {e}"))?;
-    if value.get("auth_mode").and_then(|v| v.as_str()) != Some("chatgpt") {
-        return Err("the Codex CLI is not signed in with ChatGPT".to_string());
-    }
-    let tokens = value
-        .get("tokens")
-        .ok_or_else(|| "the session file has no tokens".to_string())?;
-    let token = tokens
-        .get("access_token")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| "the session file has no access token".to_string())?;
-    let account = tokens
-        .get("account_id")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
-        .or_else(|| account_id_in_token(token))
-        .ok_or_else(|| "the session file has no account".to_string())?;
-    let mut credentials = Credentials::new(token, &account);
-    credentials.expires_at =
-        jwt_claims(token).and_then(|claims| claims.get("exp").and_then(|v| v.as_f64()));
-    Ok(credentials)
 }
 
 /// Write VoiceType's own copy of the session.
@@ -185,6 +139,7 @@ pub fn save_session(credentials: &Credentials) -> Result<(), String> {
         "expires_at": credentials.expires_at,
         "cookies": credentials.cookies,
         "device_id": credentials.device_id,
+        "refresh_token": credentials.refresh_token,
     });
     let data = serde_json::to_string_pretty(&value)
         .map_err(|e| format!("the session could not be written: {e}"))?;
@@ -194,9 +149,7 @@ pub fn save_session(credentials: &Credentials) -> Result<(), String> {
     Ok(())
 }
 
-/// Remove VoiceType's own copy of the session.
-///
-/// The session of the Codex CLI is left alone — it belongs to the Codex CLI.
+/// Remove the session of VoiceType.
 pub fn clear_session() -> bool {
     let path = session_file();
     match std::fs::remove_file(&path) {
@@ -472,28 +425,6 @@ mod tests {
     fn a_broken_token_has_no_claims() {
         assert!(jwt_claims("not-a-token").is_none());
         assert!(account_id_in_token("not-a-token").is_none());
-    }
-
-    #[test]
-    fn the_session_of_the_codex_cli_is_decoded() {
-        let data = r#"{
-            "auth_mode": "chatgpt",
-            "tokens": {
-                "access_token": "abc.def.ghi",
-                "account_id": "the-account",
-                "refresh_token": "secret"
-            }
-        }"#;
-        let credentials = decode_codex(data).expect("the session");
-        assert_eq!(credentials.access_token, "abc.def.ghi");
-        assert_eq!(credentials.account_id, "the-account");
-        assert!(credentials.expires_at.is_none());
-    }
-
-    #[test]
-    fn a_session_of_another_kind_is_refused() {
-        let data = r#"{"auth_mode": "apikey", "tokens": {}}"#;
-        assert!(decode_codex(data).is_err());
     }
 
     #[test]

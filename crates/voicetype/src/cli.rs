@@ -41,13 +41,21 @@ pub enum Command {
     },
     /// Sign out of ChatGPT.
     Logout,
+    /// Transcribe an audio file — the bridge for the other programs.
+    Transcribe {
+        input: String,
+        output: String,
+        language: Option<String>,
+        provider: Option<String>,
+        model: Option<String>,
+    },
     Translate(String),
     Version,
     Help,
 }
 
 /// The usage text of the original.
-pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate,login,logout} ...";
+pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate,login,logout,transcribe} ...";
 
 /// The help text of the original.
 pub const HELP: &str = "Voice-to-text overlay daemon (Persian-first)";
@@ -166,6 +174,51 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
             }
             Ok(Command::Models { action, name, sha256 })
         }
+        "transcribe" => {
+            let mut input = None;
+            let mut output = None;
+            let mut language = None;
+            let mut provider = None;
+            let mut model = None;
+            let rest: Vec<&String> = args.collect();
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "--input" => {
+                        index += 1;
+                        input = rest.get(index).map(|s| s.to_string());
+                    }
+                    "--output" => {
+                        index += 1;
+                        output = rest.get(index).map(|s| s.to_string());
+                    }
+                    "--language" => {
+                        index += 1;
+                        language = rest.get(index).map(|s| s.to_string());
+                    }
+                    "--provider" => {
+                        index += 1;
+                        provider = rest.get(index).map(|s| s.to_string());
+                    }
+                    "--model" => {
+                        index += 1;
+                        model = rest.get(index).map(|s| s.to_string());
+                    }
+                    other => return Err(format!("unrecognized arguments: {other}")),
+                }
+                index += 1;
+            }
+            let input = input.ok_or_else(|| "the following arguments are required: --input".to_string())?;
+            let output =
+                output.ok_or_else(|| "the following arguments are required: --output".to_string())?;
+            Ok(Command::Transcribe {
+                input,
+                output,
+                language,
+                provider,
+                model,
+            })
+        }
         "translate" => {
             let text = args
                 .next()
@@ -230,7 +283,147 @@ pub fn main(argv: &[String]) -> i32 {
             sha256,
         } => models_command(&action, name, sha256),
         Command::Translate(text) => translate_command(&text),
+        Command::Transcribe {
+            input,
+            output,
+            language,
+            provider,
+            model,
+        } => transcribe_command(
+            &input,
+            &output,
+            language.as_deref(),
+            provider.as_deref(),
+            model.as_deref(),
+        ),
     }
+}
+
+/// Transcribe an audio file and write the transcript out.
+///
+/// This is the door for the other programs: the whole engine of VoiceType —
+/// the provider, the Persian post-processing — without the daemon, the
+/// overlay and the recorder.
+fn transcribe_command(
+    input: &str,
+    output: &str,
+    language: Option<&str>,
+    provider: Option<&str>,
+    model: Option<&str>,
+) -> i32 {
+    let config = match config::load_config(None, None) {
+        Ok(config) => config,
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            return 2;
+        }
+    };
+
+    // The proxy of the configuration is the proxy of the request.
+    if let Err(e) = crate::network::configure(&config.network.proxy, &config.network.no_proxy) {
+        eprintln!("voicetype: the proxy was ignored: {e}");
+    }
+
+    let pcm = match decode_audio(std::path::Path::new(input)) {
+        Ok(pcm) => pcm,
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            return 1;
+        }
+    };
+
+    let mut options = crate::stt::registry::Options::from_config(&config.stt);
+    if let Some(language) = language.filter(|l| !l.trim().is_empty()) {
+        options.language = language.to_string();
+    }
+    if let Some(model) = model.filter(|m| !m.trim().is_empty()) {
+        options.whisper_model = model.to_string();
+    }
+    let name = provider
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or(config.stt.provider.as_str())
+        .to_string();
+
+    let backend = match crate::stt::registry::create(&name, &options) {
+        Ok(backend) => backend,
+        Err(e) => {
+            eprintln!("voicetype: the provider '{name}' is not available: {e}");
+            return 1;
+        }
+    };
+
+    let result = match backend.transcribe(&pcm, None) {
+        Ok(result) => result,
+        Err(e) => {
+            eprintln!("voicetype: the transcription failed: {e}");
+            return 1;
+        }
+    };
+
+    // The Persian post-processing: ZWNJ, the English terms, the punctuation.
+    let text = match crate::postprocess::Pipeline::new(config.postprocess.clone()) {
+        Ok(pipeline) => pipeline
+            .apply(&result.text)
+            .unwrap_or_else(|_| result.text.clone()),
+        Err(_) => result.text.clone(),
+    };
+
+    let path = std::path::Path::new(output);
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    if let Err(e) = std::fs::write(path, text.as_bytes()) {
+        eprintln!("voicetype: the transcript could not be written: {e}");
+        return 1;
+    }
+    if !text.trim().is_empty() {
+        println!("{text}");
+    }
+    0
+}
+
+/// Decode an audio file into 16 kHz mono 16-bit PCM.
+///
+/// `ffmpeg` reads every container it knows; the voices of VoiceType are
+/// always this one format.
+fn decode_audio(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let output = std::process::Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            &path.to_string_lossy(),
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "-f",
+            "s16le",
+            "-acodec",
+            "pcm_s16le",
+            "-",
+        ])
+        .output()
+        .map_err(|e| format!("ffmpeg could not be started: {e}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr);
+        let detail = detail.trim();
+        return Err(if detail.is_empty() {
+            format!("ffmpeg could not read the audio (exit {})", output.status)
+        } else {
+            format!(
+                "ffmpeg could not read the audio: {}",
+                &detail[..detail.len().min(500)]
+            )
+        });
+    }
+    if output.stdout.is_empty() {
+        return Err("the audio file holds no samples".to_string());
+    }
+    Ok(output.stdout)
 }
 
 /// Send a command to the running daemon.
@@ -338,10 +531,13 @@ fn models_command(action: &str, name: Option<String>, sha256: Option<String>) ->
 ///
 /// Three ways in, in the order of how easy they are:
 ///
-/// 1. the Codex CLI is signed in already: nothing to do;
-/// 2. the Codex CLI is installed: it opens the page of the sign-in and the
-///    session is written where VoiceType picks it up;
-/// 3. no Codex CLI: a cURL copied from the browser carries the session.
+/// The browser is opened at the page of the sign-in; the user signs in with
+/// their ChatGPT account and the session comes back to VoiceType, which
+/// keeps it and renews it by itself.
+///
+/// The second way in is for the people who prefer the session of their
+/// browser: a request of `chatgpt.com` copied as a cURL carries the token,
+/// the account and the cookies.
 fn login(curl: Option<&str>) -> i32 {
     use crate::stt::session;
 
@@ -371,26 +567,8 @@ fn login(curl: Option<&str>) -> i32 {
         return 0;
     }
 
-    // The session of the Codex CLI is used as it is: it is the sign-in the
-    // user already has.
-    match session::load_session() {
-        Ok(credentials) if !credentials.expired() => {
-            println!(
-                "signed in with ChatGPT — the account {} is ready",
-                short_account(&credentials.account_id)
-            );
-            return 0;
-        }
-        Ok(_) => {
-            println!("the ChatGPT session has expired — signing in again");
-        }
-        Err(e) => {
-            println!("{e}");
-        }
-    }
-
-    match crate::stt::codex::sign_in(|url| {
-        println!("open this address to sign in: {url}");
+    match crate::stt::login::login(|url| {
+        println!("the browser is opening the page of the sign-in: {url}");
         open_in_browser(url);
     }) {
         Ok(credentials) => {
@@ -415,13 +593,6 @@ fn logout() -> i32 {
         println!("signed out of ChatGPT");
     } else {
         println!("there was no ChatGPT session of VoiceType");
-    }
-    let codex = session::codex_auth_file();
-    if codex.exists() {
-        println!(
-            "the session of the Codex CLI ({}) is left alone — `codex logout` removes it",
-            codex.display()
-        );
     }
     0
 }

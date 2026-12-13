@@ -3,9 +3,9 @@
 pub mod base;
 pub mod chatgpt;
 pub mod chunking;
-pub mod codex;
 pub mod google_cloud;
 pub mod google_free;
+pub mod login;
 pub mod registry;
 pub mod segmenting;
 pub mod session;

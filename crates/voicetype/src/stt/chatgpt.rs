@@ -73,7 +73,8 @@ impl ChatGptBackend {
             Err(STTError::Network(detail)) if detail.starts_with("HTTP 401") => {
                 // The session has expired: renew it and try once more.
                 get_logger("stt.chatgpt").info("the ChatGPT session is renewed");
-                super::codex::refresh().map_err(|e| {
+                let current = session::load_session().map_err(STTError::Unavailable)?;
+                super::login::refresh(&current).map_err(|e| {
                     STTError::Unavailable(format!(
                         "the ChatGPT session has expired — run `voicetype login` again ({e})"
                     ))
@@ -180,7 +181,7 @@ fn session() -> Result<Credentials, STTError> {
         return Ok(credentials);
     }
     get_logger("stt.chatgpt").info("the ChatGPT session is renewed");
-    super::codex::refresh().map_err(|e| {
+    super::login::refresh(&credentials).map_err(|e| {
         STTError::Unavailable(format!(
             "the ChatGPT session has expired — run `voicetype login` again ({e})"
         ))

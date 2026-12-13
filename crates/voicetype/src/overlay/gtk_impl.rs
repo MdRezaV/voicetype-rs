@@ -398,6 +398,11 @@ struct GtkState {
     line_height: f64,
     last: Instant,
     window: gtk4::Window,
+    /// The surface the input region was set on.
+    ///
+    /// A new surface comes with a new input region, so the clicks have to be
+    /// let through again.
+    click_through: Option<gtk4::gdk::Surface>,
 }
 
 impl GtkState {
@@ -517,6 +522,7 @@ fn run_gtk_loop(
         line_height,
         last: Instant::now(),
         window: window.clone(),
+        click_through: None,
     }));
     let draw_state = Arc::clone(&state);
     area.set_draw_func(move |_area, cr, width, height| {
@@ -530,10 +536,33 @@ fn run_gtk_loop(
     });
 
     window.present();
+    make_click_through(&window);
     let _ = ready.send(true);
     crate::log::get_logger("overlay").info("the card is on screen");
     loop_.run();
     true
+}
+
+/// Let the clicks through the card.
+///
+/// The surface of the window covers the whole area the card is drawn in, and
+/// a layer surface that is not told otherwise swallows every click of that
+/// area — the window under the card could not be clicked.  An empty input
+/// region says: no part of this surface takes the pointer.
+///
+/// The region is set again whenever the surface is (re)created, because the
+/// compositor may hand out a new one.
+fn make_click_through(window: &gtk4::Window) {
+    let Some(native) = window.native() else {
+        return;
+    };
+    let Some(surface) = native.surface() else {
+        return;
+    };
+    // An empty region: the surface takes no pointer at all.
+    let region = gtk4::cairo::Region::create();
+    surface.set_input_region(Some(&region));
+    crate::log::get_logger("overlay").info("the card lets the clicks through");
 }
 
 /// The theme file to watch, or `None` when the theme is a palette name.
@@ -671,6 +700,24 @@ fn tick(state: &Arc<Mutex<GtkState>>) {
     if let Some(child) = guard.window.child() {
         if let Some(area) = child.downcast_ref::<gtk4::DrawingArea>() {
             area.queue_draw();
+        }
+    }
+
+    // The card grows and shrinks, and a new surface comes with a new input
+    // region — so the clicks have to be let through again every time the
+    // surface changes.
+    let surface = guard.window.native().and_then(|native| native.surface());
+    if let Some(surface) = surface {
+        let changed = guard
+            .click_through
+            .as_ref()
+            .map(|known| known != &surface)
+            .unwrap_or(true);
+        if changed {
+            // An empty region: the surface takes no pointer at all.
+            let region = gtk4::cairo::Region::create();
+            surface.set_input_region(Some(&region));
+            guard.click_through = Some(surface);
         }
     }
 }
