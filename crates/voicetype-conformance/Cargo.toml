@@ -1,0 +1,18 @@
+[package]
+name = "voicetype-conformance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Differential harness: runs the Rust port on the same inputs as the Python original"
+
+[[bin]]
+name = "voicetype-conformance"
+path = "src/main.rs"
+
+[dependencies]
+voicetype = { path = "../voicetype" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }

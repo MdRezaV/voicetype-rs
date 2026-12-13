@@ -1,0 +1,35 @@
+[package]
+name = "voicetype"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Voice-to-text overlay daemon for Linux (Persian-first, Wayland/X11)"
+
+[lib]
+name = "voicetype"
+path = "src/lib.rs"
+
+[[bin]]
+name = "voicetype"
+path = "src/bin/voicetype.rs"
+
+[[bin]]
+name = "voicetype-toggle"
+path = "src/bin/voicetype-toggle.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+regex = { workspace = true }
+unicode-normalization = { workspace = true }
+libc = { workspace = true }
+clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking", "gzip"] }
+sha2 = "0.10"
+hex = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tempfile = "3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
