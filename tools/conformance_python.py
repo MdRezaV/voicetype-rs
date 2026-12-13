@@ -154,6 +154,190 @@ def run(op: str, args: dict):
             args.get("requested", "auto"),
         )
 
+    if op == "silence.detect":
+        from voicetype.silence import SilenceDetector
+
+        detector = SilenceDetector(
+            float(args.get("timeout_seconds", 0.0)),
+            float(args.get("poll_interval", 0.1)),
+            float(args.get("fixed_threshold", 0.0)),
+        )
+        fired = [detector.feed(level) for level in args.get("levels", [])]
+        return {
+            "fired": fired,
+            "threshold": detector.threshold,
+            "armed": detector.armed,
+        }
+
+    if op == "silence.accumulator":
+        from voicetype.silence import LevelAccumulator
+
+        acc = LevelAccumulator(int(args.get("samples_per_tick", 1600)))
+        ticks = []
+        for level, samples in args.get("chunks", []):
+            ticks.extend(acc.add(float(level), int(samples)))
+        return ticks
+
+    if op == "control.parse_command":
+        from voicetype.control import parse_command
+
+        return parse_command(args.get("line", "").encode("utf-8", "replace"))
+
+    if op == "hotkey.parse_combo":
+        from voicetype.hotkey import parse_combo
+
+        combo = parse_combo(args.get("text", ""))
+        return {"groups": [sorted(group) for group in combo.groups]}
+
+    if op == "hotkey.tracker":
+        from voicetype.hotkey import ComboTracker, parse_combo
+
+        tracker = ComboTracker(parse_combo(args.get("combo", "")))
+        edges = []
+        for key, down in args.get("events", []):
+            edges.append(tracker.event(key, bool(down)))
+        return edges
+
+    if op == "theme.resolve_palette":
+        import dataclasses
+
+        from voicetype.ui import theme
+
+        palette = theme.resolve_palette(args.get("name", ""))
+        return {
+            name: list(colour)
+            for name, colour in dataclasses.asdict(palette).items()
+        }
+
+    if op == "theme.hex_to_rgba":
+        from voicetype.ui.theme import hex_to_rgba
+
+        return list(hex_to_rgba(args.get("value", "")))
+
+    if op == "theme.parse_css_colors":
+        import tempfile
+        from pathlib import Path
+
+        from voicetype.ui.theme import parse_css_colors
+
+        with tempfile.NamedTemporaryFile("w", suffix=".css", delete=False) as fh:
+            fh.write(args.get("content", ""))
+            path = Path(fh.name)
+        try:
+            colors = parse_css_colors(path)
+        finally:
+            path.unlink(missing_ok=True)
+        return {name: list(colour) for name, colour in colors.items()}
+
+    if op == "theme.palette_names":
+        from voicetype.ui.theme import PALETTE_NAMES
+
+        return list(PALETTE_NAMES)
+
+    if op == "ui.easing":
+        from voicetype.ui import easing
+
+        name = args.get("fn")
+        value = float(args.get("value", 0.0))
+        if name == "clamp":
+            return easing.clamp(value, float(args.get("min", 0.0)), float(args.get("max", 0.0)))
+        if name == "lerp":
+            return easing.lerp(float(args.get("a", 0.0)), float(args.get("b", 0.0)), value)
+        if name == "ease_out_cubic":
+            return easing.ease_out_cubic(value)
+        if name == "ease_in_out":
+            return easing.ease_in_out(value)
+        if name == "ease_out_quad":
+            return easing.ease_out_quad(value)
+        if name == "ease_out_back":
+            return easing.ease_out_back(value)
+        if name == "progress":
+            return easing.progress(value, float(args.get("duration", 0.0)), float(args.get("delay", 0.0)))
+        raise KeyError(name)
+
+    if op == "ui.auto_gain":
+        from voicetype.ui.animations import AutoGain
+
+        gain = AutoGain(float(args.get("min_gain", 0.0)), float(args.get("noise_floor", 0.0)))
+        return [gain.update(peak) for peak in args.get("peaks", [])]
+
+    if op == "ui.fade":
+        from voicetype.ui.animations import FadeEnvelope
+
+        clock = [0.0]
+        envelope = FadeEnvelope(int(args.get("duration_ms", 140)), clock=lambda: clock[0])
+        values = []
+        for step in range(int(args.get("steps", 5))):
+            clock[0] = step * 0.05
+            envelope.set_target(1.0)
+            clock[0] = step * 0.05 + 0.05
+            values.append(envelope.value)
+        return values
+
+    if op == "ui.transcript_frame":
+        import dataclasses
+
+        from voicetype.ui.transcript import TranscriptAnimator, TranscriptConfig
+
+        cfg = TranscriptConfig()
+        raw = args.get("cfg") or {}
+        changes = {}
+        if "enabled" in raw:
+            changes["enabled"] = bool(raw["enabled"])
+        if "word_limit" in raw:
+            changes["word_limit"] = int(raw["word_limit"])
+        if "idle_timeout_seconds" in raw:
+            changes["idle_timeout_seconds"] = float(raw["idle_timeout_seconds"])
+        cfg = dataclasses.replace(cfg, **changes)
+        animator = TranscriptAnimator(cfg, clock=lambda: 0.0)
+        frames = []
+        for index, item in enumerate(args.get("texts", [])):
+            now = float(args.get("times", [])[index]) if index < len(args.get("times", [])) else index * 0.1
+            animator.set_text(item, now)
+            frame = animator.frame(now + 0.05)
+            frames.append(
+                {
+                    "previous": list(frame.previous_words),
+                    "current": list(frame.current_words),
+                    "direction": frame.direction,
+                    "words": [
+                        {
+                            "text": w.text,
+                            "source": w.source,
+                            "index": w.index,
+                            "alpha": w.alpha,
+                            "y_offset": w.y_offset,
+                            "matched_from": w.matched_from,
+                            "layout_progress": w.layout_progress,
+                        }
+                        for w in frame.words
+                    ],
+                }
+            )
+        return frames
+
+    if op == "sounds.render_wav":
+        from voicetype.ui.sounds import ToneSpec, render_wav
+
+        spec = ToneSpec(
+            float(args.get("frequency", 0.0)),
+            tuple(int(d) for d in args.get("durations_ms", [])),
+            int(args.get("gap_ms", 0)),
+        )
+        return render_wav(spec).hex()
+
+    if op == "models.list":
+        import dataclasses
+
+        from voicetype.models import MODELS
+
+        return [dataclasses.asdict(info) for info in MODELS.values()]
+
+    if op == "config.sample":
+        from voicetype.config import SAMPLE_CONFIG
+
+        return SAMPLE_CONFIG
+
     raise KeyError(op)
 
 

@@ -302,6 +302,109 @@ def main() -> int:
     for pairs in ([["a", "b"]], [["re:\\d+", "[\\1]"]], [["re:(a+)+", "x"]], []):
         cases.append({"op": "postprocess.compile_replacements", "args": {"pairs": pairs}})
 
+    for timeout in (0.3, 1.0, 3.0):
+        for levels in (
+            [0.001] * 6 + [0.5, 0.0, 0.0, 0.0, 0.0],
+            [0.001] * 6 + [0.5] * 3,
+            [0.0] * 10,
+            [0.5] * 10,
+        ):
+            cases.append(
+                {
+                    "op": "silence.detect",
+                    "args": {"timeout_seconds": timeout, "levels": levels},
+                }
+            )
+    for chunks in (
+        [[0.5, 1600]],
+        [[0.5, 800], [0.5, 800]],
+        [[0.1, 100], [0.2, 2000]],
+        [[0.5, 5000]],
+    ):
+        cases.append(
+            {"op": "silence.accumulator", "args": {"samples_per_tick": 1600, "chunks": chunks}}
+        )
+    for line in ("toggle", "TOGGLE", "status\n", "profile", "profile work", "profile bad arg", "nope", ""):
+        cases.append({"op": "control.parse_command", "args": {"line": line}})
+    for text in ("super+alt+v", "ctrl+shift+v", "hyper+v", "ctrl", "", "esc", "space"):
+        cases.append({"op": "hotkey.parse_combo", "args": {"text": text}})
+    cases.append(
+        {
+            "op": "hotkey.tracker",
+            "args": {
+                "combo": "ctrl+v",
+                "events": [
+                    ["KEY_LEFTCTRL", True],
+                    ["KEY_V", True],
+                    ["KEY_LEFTCTRL", False],
+                    ["KEY_V", False],
+                ],
+            },
+        }
+    )
+    for name in ("nocturne", "dracula", "DRACULA", "dark", "light", "nope", "", "tokyo-night-light"):
+        cases.append({"op": "theme.resolve_palette", "args": {"name": name}})
+    cases.append({"op": "theme.palette_names", "args": {}})
+    for value in ("#7aa2f7", "#fff", "#7aa2f77", "7aa2f7", "nope", "#12345"):
+        cases.append({"op": "theme.hex_to_rgba", "args": {"value": value}})
+    cases.append(
+        {
+            "op": "theme.parse_css_colors",
+            "args": {
+                "content": "@define-color background-color #1a1b26;\n"
+                "@define-color accent-color #7aa2f7;\n"
+                "@define-color broken-color #zzz;\n"
+            },
+        }
+    )
+    for fn in ("clamp", "lerp", "ease_out_cubic", "ease_in_out", "ease_out_quad", "ease_out_back", "progress"):
+        for value in (-1.0, 0.0, 0.25, 0.5, 1.0, 2.0):
+            cases.append(
+                {
+                    "op": "ui.easing",
+                    "args": {
+                        "fn": fn,
+                        "value": value,
+                        "min": 0.0,
+                        "max": 1.0,
+                        "a": 0.25,
+                        "b": 0.75,
+                        "duration": 0.2,
+                        "delay": 0.05,
+                    },
+                }
+            )
+    for peaks in ([0.5, 0.1, 0.01], [0.001] * 5, [1.0, 0.9, 0.01, 0.02]):
+        cases.append(
+            {"op": "ui.auto_gain", "args": {"min_gain": 1.0, "noise_floor": 0.01, "peaks": peaks}}
+        )
+    cases.append({"op": "ui.fade", "args": {"duration_ms": 140, "steps": 6}})
+    cases.append({"op": "ui.fade", "args": {"duration_ms": 0, "steps": 3}})
+    cases.append(
+        {
+            "op": "ui.transcript_frame",
+            "args": {
+                "texts": ["hello world", "hello transcript", "سلام دنیا"],
+                "times": [0.0, 0.1, 0.3],
+                "cfg": {"word_limit": 4, "idle_timeout_seconds": 1.4},
+            },
+        }
+    )
+    cases.append(
+        {
+            "op": "sounds.render_wav",
+            "args": {"frequency": 600.0, "durations_ms": [150], "gap_ms": 0},
+        }
+    )
+    cases.append(
+        {
+            "op": "sounds.render_wav",
+            "args": {"frequency": 400.0, "durations_ms": [145, 190], "gap_ms": 5},
+        }
+    )
+    cases.append({"op": "models.list", "args": {}})
+    cases.append({"op": "config.sample", "args": {}})
+
     rng = random.Random(20241213)
     for _ in range(300):
         text = "".join(rng.choice("abc 123،؟\n\t") for _ in range(rng.randint(0, 20)))

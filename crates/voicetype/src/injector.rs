@@ -592,12 +592,14 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(choose_backend("wayland", &tools, "auto").unwrap(), "paste-wl");
+        // "auto" prefers the direct typing on X11; "paste" asks for the clipboard.
         let tools = Tools {
             xdotool: true,
             xclip: true,
             ..Default::default()
         };
-        assert_eq!(choose_backend("x11", &tools, "auto").unwrap(), "paste-x11");
+        assert_eq!(choose_backend("x11", &tools, "auto").unwrap(), "xdotool");
+        assert_eq!(choose_backend("x11", &tools, "paste").unwrap(), "paste-x11");
     }
 
     #[test]

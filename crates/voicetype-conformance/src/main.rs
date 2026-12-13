@@ -14,8 +14,13 @@ use voicetype::config::{self, Config, PostprocessConfig};
 use voicetype::injector;
 use voicetype::metrics;
 use voicetype::network;
+use voicetype::control;
+use voicetype::hotkey;
+use voicetype::models;
 use voicetype::postprocess::{commands, hallucination, persian, pipeline, replacements, terms};
+use voicetype::silence::{LevelAccumulator, SilenceDetector};
 use voicetype::text;
+use voicetype::ui::{animations, easing, sounds, theme, transcript};
 
 fn arg_str(args: &Map<String, Value>, name: &str) -> String {
     args.get(name)
@@ -301,6 +306,248 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                 Err(e) => Err(e.0),
             }
         }
+
+        // ----------------------------------------------------------- silence
+        "silence.detect" => {
+            let mut detector = SilenceDetector::with_options(
+                arg_f64(args, "timeout_seconds"),
+                args.get("poll_interval").and_then(|v| v.as_f64()).unwrap_or(0.1),
+                arg_f64(args, "fixed_threshold"),
+            );
+            let levels: Vec<f64> = args
+                .get("levels")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
+                .unwrap_or_default();
+            let fired: Vec<bool> = levels.iter().map(|l| detector.feed(*l)).collect();
+            Ok(json!({
+                "fired": fired,
+                "threshold": detector.threshold,
+                "armed": detector.armed,
+            }))
+        }
+        "silence.accumulator" => {
+            let mut acc = LevelAccumulator::new(
+                args.get("samples_per_tick").and_then(|v| v.as_u64()).unwrap_or(1600) as usize,
+            );
+            let chunks: Vec<(f64, usize)> = args
+                .get("chunks")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|c| {
+                            let pair = c.as_array()?;
+                            Some((
+                                pair.first()?.as_f64()?,
+                                pair.get(1)?.as_u64()? as usize,
+                            ))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut ticks = Vec::new();
+            for (level, samples) in chunks {
+                ticks.extend(acc.add(level, samples));
+            }
+            Ok(Value::Array(ticks.into_iter().map(Value::from).collect()))
+        }
+
+        // ----------------------------------------------------------- control
+        "control.parse_command" => {
+            let line = args.get("line").and_then(|v| v.as_str()).unwrap_or("");
+            Ok(match control::parse_command(line.as_bytes()) {
+                Some(v) => Value::String(v),
+                None => Value::Null,
+            })
+        }
+
+        // ----------------------------------------------------------- hotkey
+        "hotkey.parse_combo" => match hotkey::parse_combo(&arg_str(args, "text")) {
+            Ok(combo) => Ok(json!({
+                "groups": combo.groups.iter().map(|g| g.iter().cloned().collect::<Vec<String>>()).collect::<Vec<Vec<String>>>(),
+            })),
+            Err(e) => Err(e.0),
+        },
+        "hotkey.tracker" => {
+            let combo = hotkey::parse_combo(&arg_str(args, "combo")).map_err(|e| e.0)?;
+            let mut tracker = hotkey::ComboTracker::new(combo);
+            let events: Vec<(String, bool)> = args
+                .get("events")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|e| {
+                            let pair = e.as_array()?;
+                            Some((pair.first()?.as_str()?.to_string(), pair.get(1)?.as_bool()?))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let edges: Vec<Value> = events
+                .iter()
+                .map(|(key, down)| match tracker.event(key, *down) {
+                    Some(edge) => Value::String(edge.to_string()),
+                    None => Value::Null,
+                })
+                .collect();
+            Ok(Value::Array(edges))
+        }
+
+        // ------------------------------------------------------------- theme
+        "theme.resolve_palette" => {
+            let palette = theme::resolve_palette(&arg_str(args, "name"), None);
+            let map = palette.to_map();
+            Ok(Value::Object(
+                map.iter()
+                    .map(|(k, v)| {
+                        (
+                            k.to_string(),
+                            json!([v.r, v.g, v.b, v.a]),
+                        )
+                    })
+                    .collect(),
+            ))
+        }
+        "theme.hex_to_rgba" => match theme::hex_to_rgba(&arg_str(args, "value")) {
+            Ok(colour) => Ok(json!([colour.r, colour.g, colour.b, colour.a])),
+            Err(e) => Err(e),
+        },
+        "theme.parse_css_colors" => {
+            let content = arg_str(args, "content");
+            let path = std::env::temp_dir().join("voicetype-conformance-theme.css");
+            std::fs::write(&path, content).map_err(|e| e.to_string())?;
+            let colors = theme::parse_css_colors(&path);
+            let _ = std::fs::remove_file(&path);
+            Ok(Value::Object(
+                colors
+                    .iter()
+                    .map(|(k, v)| (k.clone(), json!([v.r, v.g, v.b, v.a])))
+                    .collect(),
+            ))
+        }
+        "theme.palette_names" => Ok(Value::Array(
+            theme::palette_names().into_iter().map(|n| Value::String(n.to_string())).collect(),
+        )),
+
+        // ----------------------------------------------------------------- ui
+        "ui.easing" => {
+            let name = arg_str(args, "fn");
+            let value = arg_f64(args, "value");
+            let result = match name.as_str() {
+                "clamp" => easing::clamp(value, arg_f64(args, "min"), arg_f64(args, "max")),
+                "lerp" => easing::lerp(arg_f64(args, "a"), arg_f64(args, "b"), value),
+                "ease_out_cubic" => easing::ease_out_cubic(value),
+                "ease_in_out" => easing::ease_in_out(value),
+                "ease_out_quad" => easing::ease_out_quad(value),
+                "ease_out_back" => easing::ease_out_back(value),
+                "progress" => easing::progress(value, arg_f64(args, "duration"), arg_f64(args, "delay")),
+                other => return Err(format!("unknown easing fn '{other}'")),
+            };
+            Ok(Value::Number(
+                serde_json::Number::from_f64(result).unwrap_or(serde_json::Number::from(0)),
+            ))
+        }
+        "ui.auto_gain" => {
+            let mut gain = animations::AutoGain::new(arg_f64(args, "min_gain"), arg_f64(args, "noise_floor"));
+            let peaks: Vec<f64> = args
+                .get("peaks")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
+                .unwrap_or_default();
+            let values: Vec<Value> = peaks
+                .iter()
+                .map(|p| Value::Number(serde_json::Number::from_f64(gain.update(*p)).unwrap_or(serde_json::Number::from(0))))
+                .collect();
+            Ok(Value::Array(values))
+        }
+        "ui.fade" => {
+            let duration = args.get("duration_ms").and_then(|v| v.as_i64()).unwrap_or(140);
+            let mut envelope = animations::FadeEnvelope::with_clock(duration, || 0.0);
+            let mut values = Vec::new();
+            for step in 0..args.get("steps").and_then(|v| v.as_u64()).unwrap_or(5) {
+                let now = step as f64 * 0.05;
+                let target = if step == 0 { 1.0 } else { 1.0 };
+                envelope.set_target_at(target, now);
+                values.push(Value::Number(
+                    serde_json::Number::from_f64(envelope.tick(now + 0.05)).unwrap_or(serde_json::Number::from(0)),
+                ));
+            }
+            Ok(Value::Array(values))
+        }
+        "ui.transcript_frame" => {
+            let mut cfg = transcript::TranscriptConfig::default();
+            if let Some(v) = args.get("cfg").and_then(|v| v.as_object()) {
+                if let Some(b) = v.get("enabled").and_then(|x| x.as_bool()) {
+                    cfg.enabled = b;
+                }
+                if let Some(n) = v.get("word_limit").and_then(|x| x.as_u64()) {
+                    cfg.word_limit = n as usize;
+                }
+                if let Some(f) = v.get("idle_timeout_seconds").and_then(|x| x.as_f64()) {
+                    cfg.idle_timeout_seconds = f;
+                }
+            }
+            let mut animator = transcript::TranscriptAnimator::with_clock(cfg, || 0.0);
+            let texts: Vec<String> = arg_strings(args, "texts");
+            let times: Vec<f64> = args
+                .get("times")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
+                .unwrap_or_default();
+            let mut frames = Vec::new();
+            for (index, text) in texts.iter().enumerate() {
+                let now = times.get(index).copied().unwrap_or(index as f64 * 0.1);
+                animator.set_text_at(text, now);
+                let frame = animator.frame_at(now + 0.05);
+                frames.push(json!({
+                    "previous": frame.previous_words,
+                    "current": frame.current_words,
+                    "direction": frame.direction,
+                    "words": frame.words.iter().map(|w| json!({
+                        "text": w.text,
+                        "source": w.source,
+                        "index": w.index,
+                        "alpha": w.alpha,
+                        "y_offset": w.y_offset,
+                        "matched_from": w.matched_from,
+                        "layout_progress": w.layout_progress,
+                    })).collect::<Vec<_>>(),
+                }));
+            }
+            Ok(Value::Array(frames))
+        }
+        "sounds.render_wav" => {
+            let spec = sounds::ToneSpec {
+                frequency: arg_f64(args, "frequency"),
+                durations_ms: args
+                    .get("durations_ms")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|v| v.as_u64()).map(|v| v as u32).collect())
+                    .unwrap_or_default(),
+                gap_ms: args.get("gap_ms").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+            };
+            let bytes = sounds::render_wav(&spec, sounds::SAMPLE_RATE);
+            Ok(Value::String(hex::encode(bytes)))
+        }
+
+        // ------------------------------------------------------------ models
+        "models.list" => Ok(Value::Array(
+            models::MODELS
+                .iter()
+                .map(|m| {
+                    json!({
+                        "key": m.key,
+                        "dirname": m.dirname,
+                        "url": m.url,
+                        "size_mb": m.size_mb,
+                        "sha256": m.sha256,
+                    })
+                })
+                .collect(),
+        )),
+
+        // ------------------------------------------------------- config files
+        "config.sample" => Ok(Value::String(config::SAMPLE_CONFIG.to_string())),
 
         other => Err(format!("unknown op '{other}'")),
     }

@@ -5088,6 +5088,106 @@
 {"op": "postprocess.compile_replacements", "args": {"pairs": [["re:\\d+", "[\\1]"]]}}
 {"op": "postprocess.compile_replacements", "args": {"pairs": [["re:(a+)+", "x"]]}}
 {"op": "postprocess.compile_replacements", "args": {"pairs": []}}
+{"op": "silence.detect", "args": {"timeout_seconds": 0.3, "levels": [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.5, 0.0, 0.0, 0.0, 0.0]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 0.3, "levels": [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.5, 0.5, 0.5]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 0.3, "levels": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 0.3, "levels": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 1.0, "levels": [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.5, 0.0, 0.0, 0.0, 0.0]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 1.0, "levels": [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.5, 0.5, 0.5]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 1.0, "levels": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 1.0, "levels": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 3.0, "levels": [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.5, 0.0, 0.0, 0.0, 0.0]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 3.0, "levels": [0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 0.5, 0.5, 0.5]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 3.0, "levels": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}}
+{"op": "silence.detect", "args": {"timeout_seconds": 3.0, "levels": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]}}
+{"op": "silence.accumulator", "args": {"samples_per_tick": 1600, "chunks": [[0.5, 1600]]}}
+{"op": "silence.accumulator", "args": {"samples_per_tick": 1600, "chunks": [[0.5, 800], [0.5, 800]]}}
+{"op": "silence.accumulator", "args": {"samples_per_tick": 1600, "chunks": [[0.1, 100], [0.2, 2000]]}}
+{"op": "silence.accumulator", "args": {"samples_per_tick": 1600, "chunks": [[0.5, 5000]]}}
+{"op": "control.parse_command", "args": {"line": "toggle"}}
+{"op": "control.parse_command", "args": {"line": "TOGGLE"}}
+{"op": "control.parse_command", "args": {"line": "status\n"}}
+{"op": "control.parse_command", "args": {"line": "profile"}}
+{"op": "control.parse_command", "args": {"line": "profile work"}}
+{"op": "control.parse_command", "args": {"line": "profile bad arg"}}
+{"op": "control.parse_command", "args": {"line": "nope"}}
+{"op": "control.parse_command", "args": {"line": ""}}
+{"op": "hotkey.parse_combo", "args": {"text": "super+alt+v"}}
+{"op": "hotkey.parse_combo", "args": {"text": "ctrl+shift+v"}}
+{"op": "hotkey.parse_combo", "args": {"text": "hyper+v"}}
+{"op": "hotkey.parse_combo", "args": {"text": "ctrl"}}
+{"op": "hotkey.parse_combo", "args": {"text": ""}}
+{"op": "hotkey.parse_combo", "args": {"text": "esc"}}
+{"op": "hotkey.parse_combo", "args": {"text": "space"}}
+{"op": "hotkey.tracker", "args": {"combo": "ctrl+v", "events": [["KEY_LEFTCTRL", true], ["KEY_V", true], ["KEY_LEFTCTRL", false], ["KEY_V", false]]}}
+{"op": "theme.resolve_palette", "args": {"name": "nocturne"}}
+{"op": "theme.resolve_palette", "args": {"name": "dracula"}}
+{"op": "theme.resolve_palette", "args": {"name": "DRACULA"}}
+{"op": "theme.resolve_palette", "args": {"name": "dark"}}
+{"op": "theme.resolve_palette", "args": {"name": "light"}}
+{"op": "theme.resolve_palette", "args": {"name": "nope"}}
+{"op": "theme.resolve_palette", "args": {"name": ""}}
+{"op": "theme.resolve_palette", "args": {"name": "tokyo-night-light"}}
+{"op": "theme.palette_names", "args": {}}
+{"op": "theme.hex_to_rgba", "args": {"value": "#7aa2f7"}}
+{"op": "theme.hex_to_rgba", "args": {"value": "#fff"}}
+{"op": "theme.hex_to_rgba", "args": {"value": "#7aa2f77"}}
+{"op": "theme.hex_to_rgba", "args": {"value": "7aa2f7"}}
+{"op": "theme.hex_to_rgba", "args": {"value": "nope"}}
+{"op": "theme.hex_to_rgba", "args": {"value": "#12345"}}
+{"op": "theme.parse_css_colors", "args": {"content": "@define-color background-color #1a1b26;\n@define-color accent-color #7aa2f7;\n@define-color broken-color #zzz;\n"}}
+{"op": "ui.easing", "args": {"fn": "clamp", "value": -1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "clamp", "value": 0.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "clamp", "value": 0.25, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "clamp", "value": 0.5, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "clamp", "value": 1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "clamp", "value": 2.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "lerp", "value": -1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "lerp", "value": 0.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "lerp", "value": 0.25, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "lerp", "value": 0.5, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "lerp", "value": 1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "lerp", "value": 2.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_cubic", "value": -1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_cubic", "value": 0.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_cubic", "value": 0.25, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_cubic", "value": 0.5, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_cubic", "value": 1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_cubic", "value": 2.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_in_out", "value": -1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_in_out", "value": 0.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_in_out", "value": 0.25, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_in_out", "value": 0.5, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_in_out", "value": 1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_in_out", "value": 2.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_quad", "value": -1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_quad", "value": 0.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_quad", "value": 0.25, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_quad", "value": 0.5, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_quad", "value": 1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_quad", "value": 2.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_back", "value": -1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_back", "value": 0.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_back", "value": 0.25, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_back", "value": 0.5, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_back", "value": 1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "ease_out_back", "value": 2.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "progress", "value": -1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "progress", "value": 0.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "progress", "value": 0.25, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "progress", "value": 0.5, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "progress", "value": 1.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.easing", "args": {"fn": "progress", "value": 2.0, "min": 0.0, "max": 1.0, "a": 0.25, "b": 0.75, "duration": 0.2, "delay": 0.05}}
+{"op": "ui.auto_gain", "args": {"min_gain": 1.0, "noise_floor": 0.01, "peaks": [0.5, 0.1, 0.01]}}
+{"op": "ui.auto_gain", "args": {"min_gain": 1.0, "noise_floor": 0.01, "peaks": [0.001, 0.001, 0.001, 0.001, 0.001]}}
+{"op": "ui.auto_gain", "args": {"min_gain": 1.0, "noise_floor": 0.01, "peaks": [1.0, 0.9, 0.01, 0.02]}}
+{"op": "ui.fade", "args": {"duration_ms": 140, "steps": 6}}
+{"op": "ui.fade", "args": {"duration_ms": 0, "steps": 3}}
+{"op": "ui.transcript_frame", "args": {"texts": ["hello world", "hello transcript", "سلام دنیا"], "times": [0.0, 0.1, 0.3], "cfg": {"word_limit": 4, "idle_timeout_seconds": 1.4}}}
+{"op": "sounds.render_wav", "args": {"frequency": 600.0, "durations_ms": [150], "gap_ms": 0}}
+{"op": "sounds.render_wav", "args": {"frequency": 400.0, "durations_ms": [145, 190], "gap_ms": 5}}
+{"op": "models.list", "args": {}}
+{"op": "config.sample", "args": {}}
 {"op": "postprocess.normalize_zwnj", "args": {"text": "؟2\n؟123\n11\t1\t"}}
 {"op": "postprocess.is_hallucination", "args": {"text": "؟2\n؟123\n11\t1\t"}}
 {"op": "metrics.normalize", "args": {"text": "؟2\n؟123\n11\t1\t"}}
