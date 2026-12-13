@@ -62,9 +62,20 @@ Two details make the comparison exact:
 
 ### 3. The two programs side by side
 
-* the control socket speaks the same protocol: the Rust `voicetype doctor`
-  talks to the *Python* daemon that is running on this machine and gets
-  `ok idle provider=google_free version=0.1.0`;
+* the control socket speaks the same protocol, in both directions: the Rust
+  `voicetype status`, `profile` and `reload` talk to the *Python* daemon that
+  is running on this machine, and the *Python* client answers the Rust
+  daemon the same way:
+
+  ```
+  $ ./target/release/voicetype status          # the Rust client, the Python daemon
+  ok idle provider=google_free version=0.1.0
+  $ ./target/release/voicetype reload
+  ok reloaded
+
+  $ python3 -c "from voicetype.control import send_command; print(send_command('reload'))"
+  ok reloaded                                 # the Python client, the Rust daemon
+  ```
 * the card is drawn with the same geometry, the same colours and the same
   fonts: the original and the port were run side by side with the same
   content and the screenshots are the same card, down to the position of the
