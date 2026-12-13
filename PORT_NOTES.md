@@ -101,6 +101,9 @@ The one failure is `test_build_translator_falls_back_to_googletrans`: the
   language, the fallback chain over the services;
 * the card: the layout, the metrics, the colours, the fonts, the ticker, the
   waveform, the anchors, the status labels, the cues, the palette;
+* the modes of the card: the state each mode shows, the texts it puts in the
+  box, the cue it plays, the show/hide fade, the live preview of the partial
+  transcript, the theme watcher that picks up an edited theme file;
 * the theme: the palettes, the CSS themes, the accent override, the opacity;
 * the daemon: the control socket and its commands, the hotkey and its
   combinations, the sounds, the transcript animation, the fade;
@@ -128,20 +131,27 @@ deliberate decision, not an accident.
    by Pango in both, and the hinting of the font is what it is.  The two
    cards are the same to the eye; they are not the same bytes.
 
-4. **`doctor` checks fewer things.**  The original checks the Python
+4. **The words of the live preview do fade in the port.**  The original
+   tries to fade them — `Pango.attr_foreground_new(rgba)` — but that call
+   raises a `TypeError` (the function wants three arguments, not a
+   `Gdk.RGBA`), and the original swallows it, so every word of the live
+   preview appears at once.  The port fades the words, the way the original
+   meant to.
+
+5. **`doctor` checks fewer things.**  The original checks the Python
    version, the `evdev` package and the `googletrans` package; the port
    checks the parts that exist in a Rust program.  The installation hints
    name the cargo features instead of the `pip` commands.
 
-5. **The install hints are different.**  "pip install googletrans" became
+6. **The install hints are different.**  "pip install googletrans" became
    "enable the `translate` feature"; the message keeps the same shape.
 
-6. **The key codes come from the kernel's table.**  The original reads the
+7. **The key codes come from the kernel's table.**  The original reads the
    names from `evdev`; the port reads `/dev/input` itself and uses
    `linux/input-event-codes.h` (`tools/gen_key_codes.py`), which is the
    table `evdev` uses.  The names are the same.
 
-7. **The hotkey needs no `evdev`.**  The port reads the input devices
+8. **The hotkey needs no `evdev`.**  The port reads the input devices
    itself, so the "pip install evdev" hint is gone.
 
 ## The parts that are generated
