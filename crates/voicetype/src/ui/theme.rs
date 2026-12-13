@@ -242,7 +242,7 @@ pub fn css_color_declarations(content: &str) -> Vec<(String, String)> {
             continue;
         }
         i += "@define-color".len();
-        let name_start = i;
+        let _name_start = i;
         while i < chars.len() && is_space(chars[i]) {
             i += 1;
         }

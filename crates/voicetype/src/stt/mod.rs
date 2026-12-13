@@ -1,0 +1,17 @@
+//! The speech recognition backends.
+
+pub mod base;
+pub mod chunking;
+pub mod google_cloud;
+pub mod google_free;
+pub mod registry;
+pub mod segmenting;
+pub mod vosk_backend;
+pub mod whisper_backend;
+
+pub use base::{CancelToken, SttBackend, STTError, STTResult, StreamSession};
+
+/// Register the built-in providers (the original does this on import).
+pub fn init() {
+    registry::register_builtins();
+}

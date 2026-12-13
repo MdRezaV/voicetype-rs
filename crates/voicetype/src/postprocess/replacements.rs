@@ -7,7 +7,7 @@ use crate::config::ConfigError;
 pub const MAX_PATTERN_LEN: usize = 200;
 
 /// A compiled replacement rule.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ReplacementRule {
     pattern: Regex,
     value: String,

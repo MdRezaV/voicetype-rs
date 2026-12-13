@@ -1,0 +1,408 @@
+//! Command line entry points: `voicetype <cmd>` and `voicetype-toggle`.
+
+use std::path::PathBuf;
+
+use crate::config::{
+    self, ConfigError, DEFAULT_FONT, DEFAULT_FONT_SIZE,
+};
+use crate::control::{self, COMMANDS};
+
+/// The commands the client can send to the running daemon.
+pub fn client_commands() -> Vec<&'static str> {
+    COMMANDS
+        .iter()
+        .filter(|c| **c != "profile")
+        .copied()
+        .collect()
+}
+
+/// The parsed command line.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Command {
+    Run,
+    Client(String),
+    Profile(Option<String>),
+    Doctor,
+    NetTest {
+        url: Option<String>,
+        proxy: Option<String>,
+    },
+    Config {
+        action: String,
+        repair: bool,
+    },
+    Models {
+        action: String,
+        name: Option<String>,
+        sha256: Option<String>,
+    },
+    Translate(String),
+    Version,
+    Help,
+}
+
+/// The usage text of the original.
+pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate} ...";
+
+/// The help text of the original.
+pub const HELP: &str = "Voice-to-text overlay daemon (Persian-first)";
+
+/// Parse the arguments of the command line.
+pub fn parse_args(argv: &[String]) -> Result<Command, String> {
+    let mut args = argv.iter();
+    let Some(first) = args.next() else {
+        return Err(USAGE.to_string());
+    };
+    match first.as_str() {
+        "--version" => Ok(Command::Version),
+        "-h" | "--help" => Ok(Command::Help),
+        "run" => Ok(Command::Run),
+        "toggle" => Ok(Command::Client("toggle".into())),
+        "start" => Ok(Command::Client("start".into())),
+        "stop" => Ok(Command::Client("stop".into())),
+        "cancel" => Ok(Command::Client("cancel".into())),
+        "status" => Ok(Command::Client("status".into())),
+        "reload" => Ok(Command::Client("reload".into())),
+        "quit" => Ok(Command::Client("quit".into())),
+        "profile" => {
+            let name = args.next().cloned();
+            for extra in args {
+                return Err(format!("unrecognized arguments: {extra}"));
+            }
+            Ok(Command::Profile(name))
+        }
+        "doctor" => Ok(Command::Doctor),
+        "net-test" => {
+            let mut url = None;
+            let mut proxy = None;
+            let rest: Vec<&String> = args.collect();
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "--url" => {
+                        index += 1;
+                        url = rest.get(index).map(|s| s.to_string());
+                    }
+                    "--proxy" => {
+                        index += 1;
+                        proxy = rest.get(index).map(|s| s.to_string());
+                    }
+                    other => return Err(format!("unrecognized arguments: {other}")),
+                }
+                index += 1;
+            }
+            Ok(Command::NetTest { url, proxy })
+        }
+        "config" => {
+            let action = args
+                .next()
+                .cloned()
+                .ok_or_else(|| "the following arguments are required: action".to_string())?;
+            if !["init", "path", "check"].contains(&action.as_str()) {
+                return Err(format!(
+                    "argument action: invalid choice: '{action}' (choose from 'init', 'path', 'check')"
+                ));
+            }
+            let mut repair = false;
+            let rest: Vec<&String> = args.collect();
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "--repair" => repair = true,
+                    other => return Err(format!("unrecognized arguments: {other}")),
+                }
+                index += 1;
+            }
+            Ok(Command::Config { action, repair })
+        }
+        "models" => {
+            let action = args
+                .next()
+                .cloned()
+                .ok_or_else(|| "the following arguments are required: action".to_string())?;
+            if !["list", "install"].contains(&action.as_str()) {
+                return Err(format!(
+                    "argument action: invalid choice: '{action}' (choose from 'list', 'install')"
+                ));
+            }
+            let mut name = None;
+            let mut sha256 = None;
+            let rest: Vec<&String> = args.collect();
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "--sha256" => {
+                        index += 1;
+                        sha256 = rest.get(index).map(|s| s.to_string());
+                    }
+                    other if name.is_none() && !other.starts_with("--") => {
+                        name = Some(other.to_string());
+                    }
+                    other => return Err(format!("unrecognized arguments: {other}")),
+                }
+                index += 1;
+            }
+            Ok(Command::Models { action, name, sha256 })
+        }
+        "translate" => {
+            let text = args
+                .next()
+                .cloned()
+                .ok_or_else(|| "the following arguments are required: text".to_string())?;
+            Ok(Command::Translate(text))
+        }
+        other => Err(format!(
+            "argument cmd: invalid choice: '{other}' (choose from 'run', 'toggle', 'start', 'stop', 'cancel', 'status', 'reload', 'quit', 'profile', 'doctor', 'net-test', 'config', 'models', 'translate')"
+        )),
+    }
+}
+
+/// Run the command line; returns the exit code.
+pub fn main(argv: &[String]) -> i32 {
+    let command = match parse_args(argv) {
+        Ok(command) => command,
+        Err(message) => {
+            eprintln!("{message}");
+            return 2;
+        }
+    };
+    match command {
+        Command::Version => {
+            println!("voicetype {}", crate::VERSION);
+            0
+        }
+        Command::Help => {
+            println!("{USAGE}\n\n{HELP}");
+            0
+        }
+        Command::Run => {
+            use crate::daemon::Daemon;
+            match Daemon::new(None) {
+                Err(e) => {
+                    eprintln!("{e}");
+                    2
+                }
+                Ok(mut daemon) => daemon.run(),
+            }
+        }
+        Command::Client(cmd) => client(&cmd),
+        Command::Profile(name) => {
+            let cmd = match name {
+                Some(name) => format!("profile {name}"),
+                None => "profile".to_string(),
+            };
+            client(&cmd)
+        }
+        Command::Doctor => {
+            let (text, code) = crate::doctor::report(&crate::doctor::run_checks());
+            println!("{text}");
+            code
+        }
+        Command::NetTest { url, proxy } => net_test(url, proxy),
+        Command::Config { action, repair } => config_command(&action, repair),
+        Command::Models { action, name, sha256 } => models_command(&action, name, sha256),
+        Command::Translate(text) => translate_command(&text),
+    }
+}
+
+/// Send a command to the running daemon.
+fn client(cmd: &str) -> i32 {
+    match control::send_command(cmd, None, 3.0) {
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            3
+        }
+        Ok(reply) => {
+            println!("{reply}");
+            if reply.starts_with("ok") {
+                0
+            } else {
+                1
+            }
+        }
+    }
+}
+
+/// `voicetype config <action>`.
+fn config_command(action: &str, repair: bool) -> i32 {
+    if action == "path" {
+        println!("{}", config::default_config_path().display());
+        return 0;
+    }
+    if action == "init" {
+        if !repair {
+            let (path, created) = config::ensure_default_config(None);
+            println!("{}: {}", if created { "created" } else { "already exists" }, path.display());
+            return 0;
+        }
+        let result = config::repair_config(None);
+        match result.status.as_str() {
+            "repaired" => println!(
+                "repaired: {} (the broken config was backed up as {})",
+                result.path.display(),
+                result
+                    .backup
+                    .as_ref()
+                    .map(|b| b.display().to_string())
+                    .unwrap_or_default()
+            ),
+            "created" => println!("created: {}", result.path.display()),
+            _ => println!("already exists: {}", result.path.display()),
+        }
+        return 0;
+    }
+    match config::load_config(None, None) {
+        Ok(cfg) => {
+            if cfg.translate.enabled {
+                if let Err(e) = crate::translate::check_translate_config(&cfg.translate) {
+                    eprintln!("{e}");
+                    return 2;
+                }
+            }
+            println!("OK: {}", config::default_config_path().display());
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            2
+        }
+    }
+}
+
+/// `voicetype models <action>`.
+fn models_command(action: &str, name: Option<String>, sha256: Option<String>) -> i32 {
+    if action == "list" {
+        let have = crate::models::installed(None);
+        for info in crate::models::MODELS.iter() {
+            let state = match have.iter().find(|(key, _)| key == info.key) {
+                Some((_, path)) => format!("installed ({})", path.display()),
+                None => "not installed".to_string(),
+            };
+            println!("{:<10} ~{} MB  {state}", info.key, info.size_mb);
+        }
+        return 0;
+    }
+    let Some(name) = name else {
+        eprintln!("usage: voicetype models install <fa-small|fa>");
+        return 2;
+    };
+    match crate::models::install(&name, None, None, sha256.as_deref(), None) {
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            1
+        }
+        Ok(path) => {
+            println!("installed: {}", path.display());
+            println!("set in config:  [stt.vosk] model_path = \"{}\"", path.display());
+            0
+        }
+    }
+}
+
+/// `voicetype net-test`.
+fn net_test(url: Option<String>, proxy: Option<String>) -> i32 {
+    let cfg = match config::load_config(None, None) {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            return 2;
+        }
+    };
+    let proxy_value = proxy.clone().unwrap_or_else(|| cfg.network.proxy.clone());
+    if let Err(e) = crate::network::configure(&proxy_value, &cfg.network.no_proxy) {
+        eprintln!("voicetype: {e}");
+        return 2;
+    }
+    let spec = match crate::network::effective_proxy(&proxy_value) {
+        Ok(spec) => spec,
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            return 2;
+        }
+    };
+    println!(
+        "proxy: {}",
+        match &spec {
+            Some(spec) => spec.redacted(),
+            None => "none (environment variables apply)".to_string(),
+        }
+    );
+    let url = url.unwrap_or_else(|| crate::network::CHECK_URL.to_string());
+    let (ok, detail) = crate::network::check_connectivity(&url, 8.0);
+    println!("{} {detail}", if ok { "OK  " } else { "FAIL" });
+    if ok {
+        0
+    } else {
+        1
+    }
+}
+
+/// `voicetype translate <text>`.
+fn translate_command(text: &str) -> i32 {
+    let cfg = match config::load_config(None, None) {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            return 2;
+        }
+    };
+    if let Err(e) = crate::network::configure(&cfg.network.proxy, &cfg.network.no_proxy) {
+        eprintln!("voicetype: {e}");
+        return 2;
+    }
+    let mut translate_cfg = cfg.translate.clone();
+    translate_cfg.enabled = true;
+    let translator = match crate::translate::build_translator(
+        &translate_cfg,
+        &crate::network::proxy_url(&cfg.network.proxy).unwrap_or_default(),
+        None,
+    ) {
+        Ok(Some(translator)) => translator,
+        Ok(None) => {
+            eprintln!("voicetype: the translation is switched off");
+            return 2;
+        }
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            return 2;
+        }
+    };
+    let pipeline = match crate::postprocess::Pipeline::new(cfg.postprocess.clone()) {
+        Ok(pipeline) => pipeline,
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            return 2;
+        }
+    };
+    let chain = crate::translate::translate_stage(&pipeline, Some(&translator), &cfg.postprocess);
+    let out = match chain(text) {
+        Ok(out) => out,
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            return 2;
+        }
+    };
+    println!("{out}");
+    0
+}
+
+/// The default configuration path of the command line.
+pub fn config_path() -> PathBuf {
+    config::default_config_path()
+}
+
+/// The default font of the overlay.
+pub fn default_font() -> &'static str {
+    DEFAULT_FONT
+}
+
+/// The default font size of the overlay.
+pub fn default_font_size() -> f64 {
+    DEFAULT_FONT_SIZE
+}
+
+/// The error of an invalid configuration.
+pub fn config_error(error: ConfigError) -> i32 {
+    eprintln!("{error}");
+    2
+}

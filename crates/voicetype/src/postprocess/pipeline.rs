@@ -48,6 +48,7 @@ pub fn auto_punctuate(text: &str) -> String {
 }
 
 /// The post-processing pipeline.
+#[derive(Clone)]
 pub struct Pipeline {
     cfg: PostprocessConfig,
     rules: Vec<ReplacementRule>,
