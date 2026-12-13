@@ -15,9 +15,8 @@
 use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
-use super::base::{CancelToken, SttBackend, STTError, STTResult, StreamSession};
+use super::base::{CancelToken, STTError, STTResult, StreamSession, SttBackend};
 use super::chunking::transcribe_chunked;
 use crate::audio::{rms_level, SAMPLE_RATE, SAMPLE_WIDTH};
 
@@ -83,7 +82,7 @@ pub struct SegmentedStream {
     sender: Sender<Job>,
     worker: Option<std::thread::JoinHandle<()>>,
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
-    on_update: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    on_update: Option<crate::log::WarningCallback>,
 }
 
 impl SegmentedStream {
@@ -100,8 +99,7 @@ impl SegmentedStream {
         max_segment_seconds: f64,
         cancel: Option<CancelToken>,
     ) -> SegmentedStream {
-        let clock: Arc<dyn Fn() -> f64 + Send + Sync> =
-            Arc::new(move || Instant::now().elapsed().as_secs_f64());
+        let clock: Arc<dyn Fn() -> f64 + Send + Sync> = Arc::new(crate::clock::monotonic);
         let clock_now = clock();
         let (sender, receiver) = channel::<Job>();
         let state = Arc::new(Mutex::new(Shared {
@@ -116,7 +114,11 @@ impl SegmentedStream {
                 let Some((kind, segment, audio)) = job else {
                     return;
                 };
-                if worker_state.lock().unwrap_or_else(|e| e.into_inner()).aborted {
+                if worker_state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .aborted
+                {
                     continue;
                 }
                 process_job(
@@ -163,7 +165,10 @@ impl SegmentedStream {
 
     /// How many backend calls were made.
     pub fn requests(&self) -> usize {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).requests
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .requests
     }
 
     /// Feed audio; returns the current partial transcript.
@@ -224,7 +229,7 @@ impl SegmentedStream {
     fn calibrate(&self) {
         let calib = self.calib.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let minimum = calib.iter().copied().fold(f64::INFINITY, f64::min);
-        let threshold = f64::min(f64::max(minimum * 2.0, MIN_THRESHOLD), MAX_THRESHOLD);
+        let threshold = (minimum * 2.0).clamp(MIN_THRESHOLD, MAX_THRESHOLD);
         *self.threshold.lock().unwrap_or_else(|e| e.into_inner()) = threshold;
         let loud: Vec<usize> = calib
             .iter()
@@ -252,8 +257,14 @@ impl SegmentedStream {
         };
         *self.heard.lock().unwrap_or_else(|e| e.into_inner()) = false;
         *self.silent.lock().unwrap_or_else(|e| e.into_inner()) = 0.0;
-        *self.last_interim_len.lock().unwrap_or_else(|e| e.into_inner()) = 0;
-        *self.last_interim_t.lock().unwrap_or_else(|e| e.into_inner()) = (self.clock)();
+        *self
+            .last_interim_len
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = 0;
+        *self
+            .last_interim_t
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = (self.clock)();
         self.submit(("final", segment, audio));
     }
 
@@ -261,13 +272,24 @@ impl SegmentedStream {
         if self.interim_seconds <= 0.0 {
             return;
         }
-        if self.state.lock().unwrap_or_else(|e| e.into_inner()).interim_inflight {
+        if self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .interim_inflight
+        {
             return;
         }
         let buffer_len = self.buffer.lock().unwrap_or_else(|e| e.into_inner()).len();
-        let last_len = *self.last_interim_len.lock().unwrap_or_else(|e| e.into_inner());
+        let last_len = *self
+            .last_interim_len
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let grown = (buffer_len as f64 - last_len as f64) / BYTES_PER_SECOND as f64;
-        let last_t = *self.last_interim_t.lock().unwrap_or_else(|e| e.into_inner());
+        let last_t = *self
+            .last_interim_t
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if (self.clock)() - last_t < self.interim_seconds || grown < MIN_INTERIM_GROWTH {
             return;
         }
@@ -275,10 +297,20 @@ impl SegmentedStream {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             state.interim_inflight = true;
         }
-        *self.last_interim_t.lock().unwrap_or_else(|e| e.into_inner()) = (self.clock)();
-        *self.last_interim_len.lock().unwrap_or_else(|e| e.into_inner()) = buffer_len;
+        *self
+            .last_interim_t
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = (self.clock)();
+        *self
+            .last_interim_len
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = buffer_len;
         let segment = self.state.lock().unwrap_or_else(|e| e.into_inner()).segment;
-        let audio = self.buffer.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let audio = self
+            .buffer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         self.submit(("interim", segment, audio));
     }
 
@@ -290,7 +322,11 @@ impl SegmentedStream {
     pub fn finish(&mut self) -> Result<STTResult, STTError> {
         {
             let threshold = *self.threshold.lock().unwrap_or_else(|e| e.into_inner());
-            let calib_empty = self.calib.lock().unwrap_or_else(|e| e.into_inner()).is_empty();
+            let calib_empty = self
+                .calib
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty();
             if threshold == 0.0 && !calib_empty {
                 self.calibrate();
             }

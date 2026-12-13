@@ -95,7 +95,7 @@ fn compiled() -> &'static Vec<Rule> {
             // Persian forms are exact; the Latin form is case-insensitive.
             // The longest alternatives come first.
             let mut alts: Vec<String> = persian.iter().map(|p| p.to_string()).collect();
-            alts.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()));
+            alts.sort_by_key(|a| std::cmp::Reverse(a.chars().count()));
             rules.push(Rule {
                 alternatives: alts,
                 canonical: (*canonical).to_string(),
@@ -179,7 +179,10 @@ mod tests {
 
     #[test]
     fn persian_transliterations_are_normalised() {
-        assert_eq!(apply_terms("من با پایتون کار می‌کنم"), "من با Python کار می‌کنم");
+        assert_eq!(
+            apply_terms("من با پایتون کار می‌کنم"),
+            "من با Python کار می‌کنم"
+        );
         assert_eq!(apply_terms("گیت‌هاب"), "GitHub");
     }
 

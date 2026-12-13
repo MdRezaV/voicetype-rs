@@ -7,7 +7,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use chrono::Local;
 
@@ -16,6 +16,9 @@ pub const MAX_BYTES: u64 = 10 * 1024 * 1024;
 pub const BACKUP_COUNT: u32 = 5;
 
 /// The directory the log file lives in (`$XDG_STATE_HOME/voicetype`).
+/// A callback that reports a warning to the user.
+pub type WarningCallback = Arc<dyn Fn(&str) + Send + Sync>;
+
 pub fn default_log_dir() -> PathBuf {
     let base: PathBuf = std::env::var("XDG_STATE_HOME")
         .ok()
@@ -98,12 +101,16 @@ fn rotate(path: &Path) {
     for index in (1..BACKUP_COUNT).rev() {
         let from = path.with_extension(format!(
             "{}log.{}",
-            path.extension().map(|e| format!("{}.", e.to_string_lossy())).unwrap_or_default(),
+            path.extension()
+                .map(|e| format!("{}.", e.to_string_lossy()))
+                .unwrap_or_default(),
             index
         ));
         let to = path.with_extension(format!(
             "{}log.{}",
-            path.extension().map(|e| format!("{}.", e.to_string_lossy())).unwrap_or_default(),
+            path.extension()
+                .map(|e| format!("{}.", e.to_string_lossy()))
+                .unwrap_or_default(),
             index + 1
         ));
         if from.exists() {
@@ -112,7 +119,9 @@ fn rotate(path: &Path) {
     }
     let first = path.with_extension(format!(
         "{}log.1",
-        path.extension().map(|e| format!("{}.", e.to_string_lossy())).unwrap_or_default()
+        path.extension()
+            .map(|e| format!("{}.", e.to_string_lossy()))
+            .unwrap_or_default()
     ));
     let _ = fs::rename(path, &first);
 }
@@ -124,7 +133,9 @@ fn write_line(state: &LogState, line: &str) {
         if let Some(parent) = path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        let needs_rotation = fs::metadata(path).map(|m| m.len() > MAX_BYTES).unwrap_or(false);
+        let needs_rotation = fs::metadata(path)
+            .map(|m| m.len() > MAX_BYTES)
+            .unwrap_or(false);
         if needs_rotation {
             rotate(path);
         }
@@ -142,9 +153,9 @@ fn emit(level: Level, name: &str, message: &str) {
     }
     let now = Local::now();
     let line = format!(
-        "{} {} {} {}: {}",
+        "{} {:03} {} {}: {}",
         now.format("%Y-%m-%d %H:%M:%S"),
-        format!("{:03}", now.timestamp_subsec_millis()),
+        now.timestamp_subsec_millis(),
         level.label(),
         name,
         message

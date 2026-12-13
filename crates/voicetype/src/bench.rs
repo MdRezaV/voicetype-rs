@@ -6,7 +6,7 @@ use std::time::Instant;
 use crate::config::PostprocessConfig;
 use crate::metrics::{cer, wer};
 use crate::postprocess::Pipeline;
-use crate::stt::base::{SttBackend, STTError};
+use crate::stt::base::{STTError, SttBackend};
 
 pub const LATENCY_TARGET_SECONDS: f64 = 1.5;
 
@@ -165,7 +165,8 @@ pub fn evaluate(
 /// The markdown table of the results.
 pub fn render_markdown(results: &[BenchResult]) -> String {
     let mut lines = vec![
-        "| Provider | n | WER | CER | latency p50 (s) | latency p95 (s) | errors | ≤1.5 s |".to_string(),
+        "| Provider | n | WER | CER | latency p50 (s) | latency p95 (s) | errors | ≤1.5 s |"
+            .to_string(),
         "|---|---|---|---|---|---|---|---|".to_string(),
     ];
     for result in results {

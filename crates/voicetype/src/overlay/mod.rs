@@ -9,18 +9,18 @@ use crate::config::OverlayConfig;
 use crate::dispatcher::{NullOverlay, Overlay};
 
 pub mod gtk_impl;
+pub mod logic;
 
 /// Build the overlay of a configuration.
 pub fn create_overlay(cfg: &OverlayConfig) -> Arc<dyn Overlay> {
     if !cfg.enabled {
         return Arc::new(NullOverlay);
     }
-    match gtk::GtkOverlay::new(cfg) {
+    match gtk::GtkOverlay::create(cfg) {
         Some(overlay) => overlay,
         None => {
-            crate::log::get_logger("overlay").warning(
-                "the overlay could not be created — continuing without it",
-            );
+            crate::log::get_logger("overlay")
+                .warning("the overlay could not be created — continuing without it");
             Arc::new(NullOverlay)
         }
     }
@@ -40,11 +40,9 @@ pub mod gtk {
 
     impl GtkOverlay {
         /// Build the overlay; `None` when GTK is unavailable.
-        pub fn new(cfg: &OverlayConfig) -> Option<Arc<dyn crate::dispatcher::Overlay>> {
+        pub fn create(cfg: &OverlayConfig) -> Option<Arc<dyn crate::dispatcher::Overlay>> {
             let inner = crate::overlay::gtk_impl::Overlay::new(cfg)?;
-            Some(Arc::new(GtkOverlay {
-                inner: Some(inner),
-            }))
+            Some(Arc::new(GtkOverlay { inner: Some(inner) }))
         }
     }
 

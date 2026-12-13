@@ -3,7 +3,7 @@
 //! The Whisper runtime is an optional native dependency: the backend reports
 //! itself as unavailable when the `whisper` feature is not built.
 
-use super::base::{CancelToken, SttBackend, STTError, STTResult};
+use super::base::{CancelToken, STTError, STTResult, SttBackend};
 
 /// How to install the optional dependency.
 pub const INSTALL_HINT: &str =
@@ -41,11 +41,7 @@ impl SttBackend for WhisperBackend {
         "whisper"
     }
 
-    fn transcribe(
-        &self,
-        pcm: &[u8],
-        cancel: Option<&CancelToken>,
-    ) -> Result<STTResult, STTError> {
+    fn transcribe(&self, pcm: &[u8], cancel: Option<&CancelToken>) -> Result<STTResult, STTError> {
         if let Some(token) = cancel {
             token.raise_if_cancelled()?;
         }

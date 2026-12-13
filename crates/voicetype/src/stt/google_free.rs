@@ -3,7 +3,7 @@
 use std::io::Read;
 use std::time::Duration;
 
-use super::base::{CancelToken, SttBackend, STTError, STTResult};
+use super::base::{CancelToken, STTError, STTResult, SttBackend};
 use super::chunking::transcribe_chunked;
 use crate::audio::{SAMPLE_RATE, SAMPLE_WIDTH};
 use crate::log::get_logger;
@@ -54,10 +54,7 @@ pub fn classify_failure(failure: Failure, message: &str) -> STTError {
         }
         Failure::Request => {
             let text = message.to_lowercase();
-            if message.contains("429")
-                || text.contains("quota")
-                || text.contains("rate")
-            {
+            if message.contains("429") || text.contains("quota") || text.contains("rate") {
                 STTError::RateLimit(message.to_string())
             } else {
                 STTError::Network(message.to_string())
@@ -120,15 +117,10 @@ impl GoogleFreeBackend {
                 .build()
                 .map_err(|e| STTError::Network(e.to_string()))?,
         };
-        let url = format!(
-            "{ENDPOINT}?client=chromium&lang={language}&key={API_KEY}"
-        );
+        let url = format!("{ENDPOINT}?client=chromium&lang={language}&key={API_KEY}");
         let response = client
             .post(&url)
-            .header(
-                "Content-Type",
-                format!("audio/l16; rate={SAMPLE_RATE}"),
-            )
+            .header("Content-Type", format!("audio/l16; rate={SAMPLE_RATE}"))
             .body(pcm.to_vec())
             .send();
         let mut response = match response {
@@ -201,11 +193,7 @@ impl SttBackend for GoogleFreeBackend {
         "google_free"
     }
 
-    fn transcribe(
-        &self,
-        pcm: &[u8],
-        cancel: Option<&CancelToken>,
-    ) -> Result<STTResult, STTError> {
+    fn transcribe(&self, pcm: &[u8], cancel: Option<&CancelToken>) -> Result<STTResult, STTError> {
         // The chunking happens above the retry, so each piece retries on its own.
         transcribe_chunked(&Single(self), pcm, cancel)
     }
@@ -219,11 +207,7 @@ impl SttBackend for Single<'_> {
         "google_free"
     }
 
-    fn transcribe(
-        &self,
-        pcm: &[u8],
-        cancel: Option<&CancelToken>,
-    ) -> Result<STTResult, STTError> {
+    fn transcribe(&self, pcm: &[u8], cancel: Option<&CancelToken>) -> Result<STTResult, STTError> {
         self.0.transcribe_one(pcm, cancel)
     }
 }

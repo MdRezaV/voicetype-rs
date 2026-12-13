@@ -27,7 +27,7 @@ fn has_nested_quantifier(pattern: &str) -> bool {
         let mut inner_quantifier = false;
         let mut escaped = false;
         let mut body = String::new();
-        while let Some(c) = chars.next() {
+        for c in chars.by_ref() {
             if escaped {
                 escaped = false;
                 body.push(c);
@@ -92,9 +92,8 @@ pub fn compile_replacements(
                 }
             }
         } else {
-            let regex = Regex::new(&regex::escape(key)).map_err(|e| {
-                ConfigError(format!("config: invalid replacement '{key}': {e}"))
-            })?;
+            let regex = Regex::new(&regex::escape(key))
+                .map_err(|e| ConfigError(format!("config: invalid replacement '{key}': {e}")))?;
             out.push(ReplacementRule {
                 pattern: regex,
                 value: value.clone(),
@@ -106,10 +105,7 @@ pub fn compile_replacements(
 }
 
 /// Apply the rules to `text`.
-pub fn apply_replacements(
-    text: &str,
-    rules: &[ReplacementRule],
-) -> Result<String, String> {
+pub fn apply_replacements(text: &str, rules: &[ReplacementRule]) -> Result<String, String> {
     let mut text = text.to_string();
     for rule in rules {
         text = if rule.is_regex {
@@ -156,7 +152,10 @@ mod tests {
     #[test]
     fn a_regex_rule_uses_the_capture_groups() {
         let rules = compile_replacements(&[("re:(\\w+)".into(), "[\\1]".into())]).unwrap();
-        assert_eq!(apply_replacements("abc def", &rules).unwrap(), "[abc] [def]");
+        assert_eq!(
+            apply_replacements("abc def", &rules).unwrap(),
+            "[abc] [def]"
+        );
     }
 
     #[test]

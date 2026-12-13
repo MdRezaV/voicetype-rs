@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use crate::config::{Config, ConfigManager, ConfigError, OverlayConfig};
+use crate::config::{Config, ConfigError, ConfigManager, OverlayConfig};
 use crate::control::ControlServer;
 use crate::dispatcher::{Components, Dispatcher, Injector, Overlay};
 use crate::injector::{InjectionError, TextInjector};
@@ -43,9 +43,7 @@ struct ConfigInjector {
 
 impl Injector for ConfigInjector {
     fn inject(&self, text: &str) -> Result<(), String> {
-        self.injector
-            .inject(text)
-            .map_err(|e: InjectionError| e.0)
+        self.injector.inject(text).map_err(|e: InjectionError| e.0)
     }
 }
 
@@ -74,16 +72,19 @@ impl crate::dispatcher::Notifier for DispatcherNotifier {
     }
 }
 
+/// The callback the components use to report a warning.
+pub type WarningTarget = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// Build the components of a configuration.
 pub fn build_components(
     cfg: &Config,
-    on_warning: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    on_warning: Option<WarningTarget>,
 ) -> Result<Components, String> {
     // The proxy first: providers and model downloads must already see it.
     crate::network::configure(&cfg.network.proxy, &cfg.network.no_proxy)
         .map_err(|e| e.to_string())?;
-    let backend = build_backend(cfg, on_warning.clone())
-        .map_err(|e| e.user_message().to_string())?;
+    let backend =
+        build_backend(cfg, on_warning.clone()).map_err(|e| e.user_message().to_string())?;
     let injector: Arc<dyn Injector> = match TextInjector::new(cfg.injector.clone()) {
         Ok(injector) => Arc::new(ConfigInjector { injector }),
         Err(e) => {
@@ -121,9 +122,8 @@ impl Daemon {
         let overlay = create_overlay(&cfg.overlay);
         let overlay_cfg = cfg.overlay.clone();
         let log_level = cfg.log_level.clone();
-        let warning_target: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(|_message: &str| {});
-        let components = build_components(&cfg, Some(warning_target))
-            .map_err(|e| ConfigError(e))?;
+        let warning_target: WarningTarget = Arc::new(|_message: &str| {});
+        let components = build_components(&cfg, Some(warning_target)).map_err(ConfigError)?;
         let audio_cfg = cfg.audio.clone();
         let audio_factory: crate::dispatcher::AudioFactory =
             Arc::new(move |on_chunk: Arc<dyn Fn(Vec<u8>) + Send + Sync>| {
@@ -151,7 +151,8 @@ impl Daemon {
             })),
         );
         let control_dispatcher = Arc::clone(&dispatcher);
-        let control = ControlServer::new(move |cmd| handle_command_of(Arc::clone(&control_dispatcher), cmd));
+        let control =
+            ControlServer::new(move |cmd| handle_command_of(Arc::clone(&control_dispatcher), cmd));
         Ok(Daemon {
             manager,
             dispatcher,

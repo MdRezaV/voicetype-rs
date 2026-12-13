@@ -146,15 +146,9 @@ impl Default for WhisperConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GoogleCloudConfig {
     pub keyfile: String,
-}
-
-impl Default for GoogleCloudConfig {
-    fn default() -> Self {
-        Self { keyfile: String::new() }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -402,7 +396,10 @@ fn enums() -> &'static BTreeMap<&'static str, &'static [&'static str]> {
         m.insert("stt.provider", &PROVIDERS[..]);
         m.insert("stt.whisper.device", &["cpu", "cuda"][..]);
         m.insert("overlay.position", &["top", "center", "bottom"][..]);
-        m.insert("overlay.anchor_horizontal", &["left", "center", "right"][..]);
+        m.insert(
+            "overlay.anchor_horizontal",
+            &["left", "center", "right"][..],
+        );
         m.insert(
             "overlay.theme",
             &[
@@ -418,7 +415,10 @@ fn enums() -> &'static BTreeMap<&'static str, &'static [&'static str]> {
                 "tokyo-night-light",
             ][..],
         );
-        m.insert("overlay.style", &["hud", "pill", "waveform", "vu_meter"][..]);
+        m.insert(
+            "overlay.style",
+            &["hud", "pill", "waveform", "vu_meter"][..],
+        );
         m.insert(
             "injector.backend",
             &["auto", "paste", "wtype", "ydotool", "xdotool"][..],
@@ -429,7 +429,10 @@ fn enums() -> &'static BTreeMap<&'static str, &'static [&'static str]> {
             &["auto", "ctrl+v", "ctrl+shift+v"][..],
         );
         m.insert("postprocess.digits", &["keep", "latin", "persian"][..]);
-        m.insert("translate.backend", &["auto", "services", "googletrans"][..]);
+        m.insert(
+            "translate.backend",
+            &["auto", "services", "googletrans"][..],
+        );
         m.insert("log_level", &["DEBUG", "INFO", "WARNING", "ERROR"][..]);
         m
     })
@@ -448,7 +451,15 @@ fn ranges() -> &'static BTreeMap<&'static str, Range> {
     MAP.get_or_init(|| {
         let mut m = BTreeMap::new();
         let mut add = |k: &'static str, lo: f64, hi: f64, lr: &'static str, hr: &'static str| {
-            m.insert(k, Range { lo, hi, lo_repr: lr, hi_repr: hr });
+            m.insert(
+                k,
+                Range {
+                    lo,
+                    hi,
+                    lo_repr: lr,
+                    hi_repr: hr,
+                },
+            );
         };
         add("stt.silence_threshold_seconds", 0.5, 30.0, "0.5", "30.0");
         add("stt.timeout_seconds", 5.0, 300.0, "5.0", "300.0");
@@ -473,12 +484,16 @@ fn ranges() -> &'static BTreeMap<&'static str, Range> {
 }
 
 fn theme_names_lower() -> Vec<String> {
-    enums()["overlay.theme"].iter().map(|s| s.to_lowercase()).collect()
+    enums()["overlay.theme"]
+        .iter()
+        .map(|s| s.to_lowercase())
+        .collect()
 }
 
 fn is_hex_color(value: &str) -> bool {
     let bytes = value.as_bytes();
-    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b) || (b'A'..=b'F').contains(&b);
+    let hex =
+        |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b) || (b'A'..=b'F').contains(&b);
     if bytes.first() != Some(&b'#') {
         return false;
     }
@@ -495,9 +510,9 @@ fn is_language(value: &str) -> bool {
     if bytes.len() > 32 {
         return false;
     }
-    bytes[1..].iter().all(|b| {
-        b.is_ascii_alphanumeric() || *b == b' ' || *b == b'_' || *b == b'-'
-    })
+    bytes[1..]
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || *b == b' ' || *b == b'_' || *b == b'-')
 }
 
 /// True when an `overlay.theme` value points at a file instead of naming a palette.
@@ -534,7 +549,10 @@ fn check_accent(path: &str, value: &str) -> Result<(), ConfigError> {
     if !is_hex_color(value) {
         return Err(fail(
             path,
-            &format!("must be empty or a hex colour like '#7aa2f7' (got {})", py_repr_str(value)),
+            &format!(
+                "must be empty or a hex colour like '#7aa2f7' (got {})",
+                py_repr_str(value)
+            ),
         ));
     }
     Ok(())
@@ -548,7 +566,10 @@ fn check_language(path: &str, value: &str) -> Result<(), ConfigError> {
     if !is_language(text) {
         return Err(fail(
             path,
-            &format!("must be a language code or name like 'en' or 'English' (got {})", py_repr_str(value)),
+            &format!(
+                "must be a language code or name like 'en' or 'English' (got {})",
+                py_repr_str(value)
+            ),
         ));
     }
     Ok(())
@@ -636,7 +657,11 @@ pub fn py_repr_float(value: f64) -> String {
         return "nan".into();
     }
     if value.is_infinite() {
-        return if value > 0.0 { "inf".into() } else { "-inf".into() };
+        return if value > 0.0 {
+            "inf".into()
+        } else {
+            "-inf".into()
+        };
     }
     // Rust's `{}` gives the shortest round-tripping decimal, like Python.
     let mut text = format!("{value}");
@@ -766,20 +791,12 @@ fn get_str_list(
             for item in items {
                 match item {
                     Value::Str(s) => out.push(s.clone()),
-                    _ => {
-                        return Err(fail(
-                            &format!("{path}{name}"),
-                            "must be a list of strings",
-                        ))
-                    }
+                    _ => return Err(fail(&format!("{path}{name}"), "must be a list of strings")),
                 }
             }
             Ok(Some(out))
         }
-        Some(_) => Err(fail(
-            &format!("{path}{name}"),
-            "must be a list of strings",
-        )),
+        Some(_) => Err(fail(&format!("{path}{name}"), "must be a list of strings")),
     }
 }
 
@@ -820,7 +837,11 @@ fn check_enum_and_range(path: &str, value: &Value) -> Result<(), ConfigError> {
 }
 
 fn build_hotkey(data: &BTreeMap<String, Value>) -> Result<HotkeyConfig, ConfigError> {
-    check_unknown!(data, "hotkey.", ["combo", "toggle_mode", "escape_stops", "extra_stops"]);
+    check_unknown!(
+        data,
+        "hotkey.",
+        ["combo", "toggle_mode", "escape_stops", "extra_stops"]
+    );
     let mut cfg = HotkeyConfig::default();
     if let Some(v) = get_str(data, "hotkey.", "combo")? {
         cfg.combo = v;
@@ -948,7 +969,10 @@ fn build_stt(data: &BTreeMap<String, Value>) -> Result<SttConfig, ConfigError> {
         ("fallback_after", "stt.fallback_after"),
         ("stream_interim_seconds", "stt.stream_interim_seconds"),
         ("stream_pause_seconds", "stt.stream_pause_seconds"),
-        ("stream_max_segment_seconds", "stt.stream_max_segment_seconds"),
+        (
+            "stream_max_segment_seconds",
+            "stt.stream_max_segment_seconds",
+        ),
     ] {
         if let Some(v) = data.get(name) {
             check_enum_and_range(path, v)?;
@@ -1252,7 +1276,13 @@ fn build_translate(data: &BTreeMap<String, Value>) -> Result<TranslateConfig, Co
     check_unknown!(
         data,
         "translate.",
-        ["enabled", "language", "source", "timeout_seconds", "backend"]
+        [
+            "enabled",
+            "language",
+            "source",
+            "timeout_seconds",
+            "backend"
+        ]
     );
     let mut cfg = TranslateConfig::default();
     if let Some(v) = get_bool(data, "translate.", "enabled")? {
@@ -1427,12 +1457,13 @@ pub fn deep_merge(
 ) -> BTreeMap<String, Value> {
     let mut out = base.clone();
     for (k, v) in override_map {
-        out.insert(k.clone(), match (v, out.get(k)) {
-            (Value::Table(new), Some(Value::Table(old))) => {
-                Value::Table(deep_merge(old, new))
-            }
-            _ => v.clone(),
-        });
+        out.insert(
+            k.clone(),
+            match (v, out.get(k)) {
+                (Value::Table(new), Some(Value::Table(old))) => Value::Table(deep_merge(old, new)),
+                _ => v.clone(),
+            },
+        );
     }
     out
 }
@@ -1481,7 +1512,9 @@ pub fn valid_profile_name(name: &str) -> bool {
 
 /// Load the configuration from `path` (optionally overlaid with `profiles/<profile>.toml`).
 pub fn load_config(path: Option<&Path>, profile: Option<&str>) -> Result<Config, ConfigError> {
-    let path = path.map(|p| p.to_path_buf()).unwrap_or_else(default_config_path);
+    let path = path
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(default_config_path);
     let mut data = if path.exists() {
         read_toml(&path)?
     } else {
@@ -1601,7 +1634,9 @@ backend = "auto"         # auto | services | googletrans
 
 /// Create a commented sample config if none exists.  Returns (path, created).
 pub fn ensure_default_config(path: Option<&Path>) -> (PathBuf, bool) {
-    let path = path.map(|p| p.to_path_buf()).unwrap_or_else(default_config_path);
+    let path = path
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(default_config_path);
     if path.exists() {
         return (path, false);
     }
@@ -1640,7 +1675,9 @@ pub fn config_backup_path(path: &Path) -> PathBuf {
 
 /// Make sure a *usable* config file exists.
 pub fn repair_config(path: Option<&Path>) -> ConfigRepair {
-    let path = path.map(|p| p.to_path_buf()).unwrap_or_else(default_config_path);
+    let path = path
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(default_config_path);
     if !path.exists() {
         ensure_default_config(Some(&path));
         return ConfigRepair {
@@ -1681,7 +1718,9 @@ pub struct ConfigManager {
 
 impl ConfigManager {
     pub fn new(path: Option<&Path>) -> Result<ConfigManager, ConfigError> {
-        let path = path.map(|p| p.to_path_buf()).unwrap_or_else(default_config_path);
+        let path = path
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(default_config_path);
         let config = load_config(Some(&path), None)?;
         Ok(ConfigManager {
             path,
@@ -1703,7 +1742,10 @@ impl ConfigManager {
 
     /// The current configuration.
     pub fn get(&self) -> Config {
-        self.config.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Re-read the file.  On error the previous config stays active and the error is raised.
@@ -1734,7 +1776,11 @@ impl ConfigManager {
         match self.profile() {
             None => Ok(Some(names[0].clone())),
             Some(current) => {
-                let index = names.iter().position(|n| n == &current).map(|i| i + 1).unwrap_or(0);
+                let index = names
+                    .iter()
+                    .position(|n| n == &current)
+                    .map(|i| i + 1)
+                    .unwrap_or(0);
                 if index < names.len() {
                     Ok(Some(names[index].clone()))
                 } else {

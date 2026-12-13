@@ -3,8 +3,6 @@
 //! Two envelopes are left here: the fade that shows and hides the card, and the
 //! adaptive gain that lets a quiet microphone still fill the waveform.
 
-use std::time::Instant;
-
 use super::easing::{clamp, ease_out_cubic};
 
 /// Adaptive gain so quiet microphones still fill the meter.
@@ -69,9 +67,7 @@ pub struct FadeEnvelope {
 impl FadeEnvelope {
     /// The envelope with the system clock.
     pub fn new(duration_ms: i64) -> FadeEnvelope {
-        FadeEnvelope::with_clock(duration_ms, || {
-            Instant::now().elapsed().as_secs_f64()
-        })
+        FadeEnvelope::with_clock(duration_ms, crate::clock::monotonic)
     }
 
     /// The envelope with an injected clock.

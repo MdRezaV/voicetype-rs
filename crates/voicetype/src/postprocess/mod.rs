@@ -5,7 +5,7 @@ pub mod hallucination;
 pub mod persian;
 pub mod pipeline;
 pub mod replacements;
-pub mod terms;
 pub mod template;
+pub mod terms;
 
 pub use pipeline::Pipeline;

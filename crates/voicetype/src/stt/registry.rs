@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use super::base::{CancelToken, SttBackend, STTError, STTResult, StreamSession};
+use super::base::{CancelToken, STTError, STTResult, StreamSession, SttBackend};
 use crate::config::{Config, SttConfig};
-use crate::log::get_logger;
+use crate::log::{get_logger, WarningCallback};
 
 /// Everything a provider factory may need (a flattened view of `SttConfig`).
 #[derive(Debug, Clone, PartialEq)]
@@ -54,6 +54,9 @@ fn registry() -> &'static Mutex<BTreeMap<String, Factory>> {
 }
 
 /// Register a provider.
+/// The callback that builds a backend.
+pub type BackendFactory = Box<dyn Fn() -> Result<Arc<dyn SttBackend>, STTError> + Send + Sync>;
+
 pub fn register(name: &str, factory: Factory) {
     registry()
         .lock()
@@ -133,20 +136,20 @@ pub fn register_builtins() {
 /// `on_fallback(message)` is called once when the switch happens (overlay warning).
 pub struct FallbackBackend {
     primary: Arc<dyn SttBackend>,
-    fallback_factory: Mutex<Option<Box<dyn Fn() -> Result<Arc<dyn SttBackend>, STTError> + Send + Sync>>>,
+    fallback_factory: Mutex<Option<BackendFactory>>,
     fallback: Mutex<Option<Arc<dyn SttBackend>>>,
     pub after: i64,
     failures: Mutex<i64>,
-    pub on_fallback: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    pub on_fallback: Option<WarningCallback>,
     using_fallback: std::sync::atomic::AtomicBool,
 }
 
 impl FallbackBackend {
     pub fn new(
         primary: Arc<dyn SttBackend>,
-        fallback_factory: Option<Box<dyn Fn() -> Result<Arc<dyn SttBackend>, STTError> + Send + Sync>>,
+        fallback_factory: Option<BackendFactory>,
         after: i64,
-        on_fallback: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+        on_fallback: Option<WarningCallback>,
     ) -> FallbackBackend {
         FallbackBackend {
             primary,
@@ -166,13 +169,17 @@ impl FallbackBackend {
 
     /// Whether the fallback backend is in use.
     pub fn using_fallback(&self) -> bool {
-        self.using_fallback.load(std::sync::atomic::Ordering::SeqCst)
+        self.using_fallback
+            .load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn active(&self) -> Arc<dyn SttBackend> {
         if self.using_fallback() {
-            if let Some(fallback) =
-                self.fallback.lock().unwrap_or_else(|e| e.into_inner()).clone()
+            if let Some(fallback) = self
+                .fallback
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
             {
                 return fallback;
             }
@@ -192,10 +199,8 @@ impl FallbackBackend {
         };
         match factory() {
             Err(e) => {
-                get_logger("stt.registry").warning(&format!(
-                    "fallback provider unavailable: {}",
-                    e.detail()
-                ));
+                get_logger("stt.registry")
+                    .warning(&format!("fallback provider unavailable: {}", e.detail()));
                 false
             }
             Ok(fallback) => {
@@ -231,11 +236,7 @@ impl SttBackend for FallbackBackend {
         self.active().open_stream()
     }
 
-    fn transcribe(
-        &self,
-        pcm: &[u8],
-        cancel: Option<&CancelToken>,
-    ) -> Result<STTResult, STTError> {
+    fn transcribe(&self, pcm: &[u8], cancel: Option<&CancelToken>) -> Result<STTResult, STTError> {
         let backend = self.active();
         let is_primary = Arc::ptr_eq(&backend, &self.primary);
         match backend.transcribe(pcm, cancel) {
@@ -246,7 +247,8 @@ impl SttBackend for FallbackBackend {
             Err(e) => {
                 if is_primary {
                     let failures = {
-                        let mut counter = self.failures.lock().unwrap_or_else(|err| err.into_inner());
+                        let mut counter =
+                            self.failures.lock().unwrap_or_else(|err| err.into_inner());
                         *counter += 1;
                         *counter
                     };
@@ -267,8 +269,11 @@ impl SttBackend for FallbackBackend {
 
     fn close(&self) {
         self.primary.close();
-        if let Some(fallback) =
-            self.fallback.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        if let Some(fallback) = self
+            .fallback
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
         {
             fallback.close();
         }
@@ -278,7 +283,7 @@ impl SttBackend for FallbackBackend {
 /// Build the backend of a configuration, with the automatic fallback.
 pub fn build_backend(
     config: &Config,
-    on_fallback: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    on_fallback: Option<WarningCallback>,
 ) -> Result<Arc<dyn SttBackend>, STTError> {
     let stt = &config.stt;
     let opts = Options::from_config(stt);

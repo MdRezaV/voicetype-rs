@@ -30,6 +30,9 @@ from voicetype.postprocess import (  # noqa: E402
 )
 
 
+LEVEL_SMOOTHING = 0.35
+
+
 def _cfg(args: dict):
     """Build a PostprocessConfig from the JSON arguments."""
     from voicetype.config import PostprocessConfig
@@ -337,6 +340,83 @@ def run(op: str, args: dict):
         from voicetype.config import SAMPLE_CONFIG
 
         return SAMPLE_CONFIG
+
+    if op == "overlay.resolve_anchors":
+        from voicetype.overlay import resolve_anchors
+
+        anchors = resolve_anchors(
+            args.get("position", ""),
+            args.get("anchor_horizontal", ""),
+            args.get("offset_x", 0),
+            args.get("offset_y", 0),
+        )
+        return {
+            "edges": list(anchors.edges),
+            "margins": dict(anchors.margins),
+        }
+
+    if op == "overlay.status_text_for":
+        from voicetype.overlay import status_text_for
+
+        return status_text_for(args.get("mode", ""))
+
+    if op == "overlay.mode_sound":
+        from voicetype.overlay import mode_sound
+
+        return mode_sound(args.get("previous", ""), args.get("mode", ""))
+
+    if op == "overlay.meter_audio":
+        from voicetype.overlay import meter_audio
+
+        level, samples = meter_audio(
+            bool(args.get("enabled", True)),
+            args.get("level", 0.0),
+            args.get("samples", []),
+        )
+        return {"level": level, "samples": list(samples)}
+
+    if op == "overlay.smooth":
+        from voicetype.overlay import smooth
+
+        return smooth(
+            args.get("current", 0.0),
+            args.get("target", 0.0),
+            args.get("factor", LEVEL_SMOOTHING),
+        )
+
+    if op == "overlay.resolve_accent":
+        from voicetype.overlay import resolve_accent
+        from voicetype.ui.theme import Theme
+
+        theme = Theme(args.get("theme", "nocturne"))
+        return list(resolve_accent(theme.palette, args.get("accent", "")))
+
+    if op == "overlay.style_palette":
+        from voicetype.overlay import style_palette
+        from voicetype.ui.theme import Theme
+
+        theme = Theme(args.get("theme", "nocturne"))
+        palette = style_palette(
+            theme.palette,
+            args.get("accent", ""),
+            args.get("opacity", 1.0),
+        )
+        return {
+            "background": list(palette.background),
+            "border": list(palette.border),
+            "text": list(palette.text),
+            "text_dim": list(palette.text_dim),
+            "accent": list(palette.accent),
+            "accent_alt": list(palette.accent_alt),
+            "recording": list(palette.recording),
+            "paused": list(palette.paused),
+            "processing": list(palette.processing),
+            "error": list(palette.error),
+            "success": list(palette.success),
+            "bar_left": list(palette.bar_left),
+            "bar_right": list(palette.bar_right),
+            "shadow": list(palette.shadow),
+        }
 
     if op == "hud.state":
         from voicetype.ui.hud import hud_label

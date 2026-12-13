@@ -22,7 +22,9 @@ pub const COMMANDS: [(&str, &str); 15] = [
 
 /// The command the whole utterance asks for, if any.
 pub fn match_command(text: &str) -> Option<&'static str> {
-    let stripped = text.trim().trim_matches(|c| matches!(c, '.' | '،' | '!' | '؟' | '?'));
+    let stripped = text
+        .trim()
+        .trim_matches(|c| matches!(c, '.' | '،' | '!' | '؟' | '?'));
     let key = crate::unicode::py_split(&stripped.to_lowercase()).join(" ");
     COMMANDS
         .iter()

@@ -12,6 +12,7 @@ pub mod services;
 use std::sync::Arc;
 
 use crate::config::{ConfigError, PostprocessConfig, TranslateConfig};
+use crate::log::WarningCallback;
 use crate::postprocess::pipeline::{auto_punctuate, capitalize_first};
 
 pub use base::{TranslateError, Translator};
@@ -25,10 +26,13 @@ pub use services::{
 ///
 /// `cfg.backend` picks the implementation: `services` uses the fallback chain,
 /// `googletrans` uses the single service and `auto` prefers the chain.
+/// A factory that translates one text.
+pub type TranslatorFactory<'a> = Box<dyn Fn(&str) -> Result<String, String> + 'a>;
+
 pub fn build_translator(
     cfg: &TranslateConfig,
     proxy: &str,
-    on_warning: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    on_warning: Option<WarningCallback>,
 ) -> Result<Option<Arc<dyn Translator>>, ConfigError> {
     if !cfg.enabled {
         return Ok(None);
@@ -63,17 +67,13 @@ pub fn build_translator(
             }
         }
     }
-    Ok(Some(build_googletrans_translator(
-        cfg,
-        proxy,
-        on_warning,
-    )))
+    Ok(Some(build_googletrans_translator(cfg, proxy, on_warning)))
 }
 
 fn build_service_translator(
     cfg: &TranslateConfig,
     _proxy: &str,
-    on_warning: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    on_warning: Option<WarningCallback>,
 ) -> Result<Arc<dyn Translator>, ConfigError> {
     let target = resolve_service_language(&cfg.language, "translate.language", false)?;
     let source = resolve_service_language(&cfg.source, "translate.source", true)?;
@@ -92,7 +92,7 @@ fn build_service_translator(
 fn build_googletrans_translator(
     cfg: &TranslateConfig,
     proxy: &str,
-    on_warning: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    on_warning: Option<WarningCallback>,
 ) -> Arc<dyn Translator> {
     let target = resolve_language(&cfg.language, "translate.language", false)
         .unwrap_or_else(|_| cfg.language.clone());
@@ -159,7 +159,7 @@ pub fn translate_stage<'a>(
     pipeline: &'a crate::postprocess::Pipeline,
     translator: Option<&'a Arc<dyn Translator>>,
     post: &'a PostprocessConfig,
-) -> Box<dyn Fn(&str) -> Result<String, String> + 'a> {
+) -> TranslatorFactory<'a> {
     Box::new(move |text: &str| {
         let text = pipeline.apply(text)?;
         if text.trim().is_empty() {

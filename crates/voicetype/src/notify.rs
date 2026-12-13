@@ -74,9 +74,7 @@ impl Notifier {
             "VoiceType",
             &message.chars().take(300).collect::<String>(),
         ];
-        let result = Command::new(cmd[0])
-            .args(&cmd[1..])
-            .output();
+        let result = Command::new(cmd[0]).args(&cmd[1..]).output();
         if let Err(e) = result {
             get_logger("notify").debug(&format!("notify-send failed: {e}"));
         }

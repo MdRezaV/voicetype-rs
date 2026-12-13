@@ -405,6 +405,83 @@ def main() -> int:
     cases.append({"op": "models.list", "args": {}})
     cases.append({"op": "config.sample", "args": {}})
 
+    for position in ("top", "center", "bottom", "nonsense", "", "TOP"):
+        for horizontal in ("left", "center", "right", "nonsense", ""):
+            for offset_x, offset_y in ((0, 12), (-5, -12), (30, 0)):
+                cases.append(
+                    {
+                        "op": "overlay.resolve_anchors",
+                        "args": {
+                            "position": position,
+                            "anchor_horizontal": horizontal,
+                            "offset_x": offset_x,
+                            "offset_y": offset_y,
+                        },
+                    }
+                )
+    for mode in (
+        "listening",
+        "processing",
+        "translating",
+        "success",
+        "error",
+        "warning",
+        "hidden",
+        "nonsense",
+        "",
+    ):
+        cases.append({"op": "overlay.status_text_for", "args": {"mode": mode}})
+        for previous in ("listening", "hidden", "error", ""):
+            cases.append(
+                {
+                    "op": "overlay.mode_sound",
+                    "args": {"previous": previous, "mode": mode},
+                }
+            )
+    for enabled in (True, False):
+        for level in (0.0, 0.5, 1.0):
+            cases.append(
+                {
+                    "op": "overlay.meter_audio",
+                    "args": {
+                        "enabled": enabled,
+                        "level": level,
+                        "samples": [0.1, 0.4, 0.9],
+                    },
+                }
+            )
+    for current, target, factor in (
+        (0.0, 1.0, 0.35),
+        (1.0, 0.0, 0.35),
+        (0.5, 0.5, 0.35),
+        (0.0, 1.0, 1.0),
+        (0.25, 0.75, 0.0),
+    ):
+        cases.append(
+            {
+                "op": "overlay.smooth",
+                "args": {"current": current, "target": target, "factor": factor},
+            }
+        )
+    for accent in ("", "#ff8800", "ff8800", "not a colour", "  #123456  "):
+        for theme_name in ("nocturne", "nord"):
+            cases.append(
+                {
+                    "op": "overlay.resolve_accent",
+                    "args": {"theme": theme_name, "accent": accent},
+                }
+            )
+            cases.append(
+                {
+                    "op": "overlay.style_palette",
+                    "args": {
+                        "theme": theme_name,
+                        "accent": accent,
+                        "opacity": 0.86,
+                    },
+                }
+            )
+
     for state in ("listening", "transcribing", "translating", "translated", "done", "ready", "error", "notice"):
         cases.append({"op": "hud.state", "args": {"state": state}})
         cases.append({"op": "hud.color", "args": {"state": state}})

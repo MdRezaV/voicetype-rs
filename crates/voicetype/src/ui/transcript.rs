@@ -6,7 +6,9 @@
 //! the previous and the current word windows with a longest-common-subsequence
 //! match: only genuinely new words animate in.
 
-use crate::config::{resolve_font_family, resolve_font_size, OverlayConfig, DEFAULT_FONT, DEFAULT_FONT_SIZE};
+use crate::config::{
+    resolve_font_family, resolve_font_size, OverlayConfig, DEFAULT_FONT, DEFAULT_FONT_SIZE,
+};
 use crate::text::{base_direction, LTR};
 use crate::unicode::py_split;
 
@@ -94,8 +96,10 @@ pub fn lcs_matches(previous: &[String], current: &[String]) -> Vec<(usize, usize
             if previous[old_index] == current[new_index] {
                 table[old_index][new_index] = table[old_index + 1][new_index + 1] + 1;
             } else {
-                table[old_index][new_index] =
-                    std::cmp::max(table[old_index + 1][new_index], table[old_index][new_index + 1]);
+                table[old_index][new_index] = std::cmp::max(
+                    table[old_index + 1][new_index],
+                    table[old_index][new_index + 1],
+                );
             }
         }
     }
@@ -130,13 +134,14 @@ pub struct TranscriptAnimator {
 
 impl TranscriptAnimator {
     pub fn new(config: TranscriptConfig) -> TranscriptAnimator {
-        TranscriptAnimator::with_clock(config, || {
-            std::time::Instant::now().elapsed().as_secs_f64()
-        })
+        TranscriptAnimator::with_clock(config, crate::clock::monotonic)
     }
 
     /// The animator with an injected clock.
-    pub fn with_clock(config: TranscriptConfig, clock: impl Fn() -> f64 + 'static) -> TranscriptAnimator {
+    pub fn with_clock(
+        config: TranscriptConfig,
+        clock: impl Fn() -> f64 + 'static,
+    ) -> TranscriptAnimator {
         let now = clock();
         TranscriptAnimator {
             config,
@@ -217,7 +222,10 @@ impl TranscriptAnimator {
 
     fn expire_if_idle(&mut self, now: f64) {
         let timeout = self.config.idle_timeout_seconds;
-        if timeout > 0.0 && !self.current_words.is_empty() && (now - self.last_activity_at) >= timeout {
+        if timeout > 0.0
+            && !self.current_words.is_empty()
+            && (now - self.last_activity_at) >= timeout
+        {
             self.begin_transition(Vec::new(), now);
         }
     }
@@ -274,7 +282,8 @@ impl TranscriptAnimator {
         for (new_index, word) in self.current_words.iter().enumerate() {
             if let Some(matched_from) = stable_by_new[new_index] {
                 // A word that survived the diff slides to its new position.
-                let layout_progress = ease_out_cubic(progress(elapsed, self.config.enter_seconds, 0.0));
+                let layout_progress =
+                    ease_out_cubic(progress(elapsed, self.config.enter_seconds, 0.0));
                 rendered.push(RenderWord {
                     text: word.clone(),
                     source: "current".into(),
@@ -287,7 +296,8 @@ impl TranscriptAnimator {
                 continue;
             }
             let delay = new_index as f64 * self.config.stagger_seconds;
-            let enter_progress = ease_out_cubic(progress(elapsed, self.config.enter_seconds, delay));
+            let enter_progress =
+                ease_out_cubic(progress(elapsed, self.config.enter_seconds, delay));
             rendered.push(RenderWord {
                 text: word.clone(),
                 source: "current".into(),

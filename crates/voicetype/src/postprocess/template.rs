@@ -63,9 +63,8 @@ pub fn expand(template: &str, caps: &Captures<'_>) -> Result<String, String> {
                         digits.push(chars[i]);
                         i += 1;
                     }
-                    let value = u32::from_str_radix(&digits, 8).map_err(|_| {
-                        format!("bad escape \\{digits} at position {}", start - 1)
-                    })?;
+                    let value = u32::from_str_radix(&digits, 8)
+                        .map_err(|_| format!("bad escape \\{digits} at position {}", start - 1))?;
                     out.push(char::from_u32(value).unwrap_or('\u{fffd}'));
                     continue;
                 }

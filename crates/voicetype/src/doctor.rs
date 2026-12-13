@@ -97,11 +97,7 @@ fn group_name(gid: u32) -> Result<String, String> {
 pub fn run_checks() -> Vec<Check> {
     let env: BTreeMap<String, String> = std::env::vars().collect();
     let mut out: Vec<Check> = Vec::new();
-    out.push(Check::new(
-        "VoiceType (Rust)",
-        true,
-        crate::VERSION,
-    ));
+    out.push(Check::new("VoiceType (Rust)", true, crate::VERSION));
 
     let session = injector::detect_session(&env);
     out.push(Check::new(
@@ -126,7 +122,13 @@ pub fn run_checks() -> Vec<Check> {
     };
 
     let tools = Tools::detect();
-    match injector::choose_backend(session, &tools, cfg.as_ref().map(|c| c.injector.backend.as_str()).unwrap_or("auto")) {
+    match injector::choose_backend(
+        session,
+        &tools,
+        cfg.as_ref()
+            .map(|c| c.injector.backend.as_str())
+            .unwrap_or("auto"),
+    ) {
         Ok(backend) => out.push(Check::new("text injection backend", true, backend)),
         Err(e) => out.push(Check::new("text injection backend", false, &e.0)),
     }
@@ -134,34 +136,43 @@ pub fn run_checks() -> Vec<Check> {
         out.push(Check::optional(
             "wl-clipboard (wl-copy)",
             tools.wl_copy,
-            if tools.wl_copy { "" } else { "pacman -S wl-clipboard" },
+            if tools.wl_copy {
+                ""
+            } else {
+                "pacman -S wl-clipboard"
+            },
         ));
         out.push(Check::optional(
             "ydotool",
             tools.ydotool,
-            if tools.ydotool { "" } else { "pacman -S ydotool" },
+            if tools.ydotool {
+                ""
+            } else {
+                "pacman -S ydotool"
+            },
         ));
         if tools.ydotool {
-            let socket = env
-                .get("YDOTOOL_SOCKET")
-                .cloned()
-                .unwrap_or_else(|| {
-                    format!(
-                        "{}/.ydotool_socket",
-                        env.get("XDG_RUNTIME_DIR")
-                            .cloned()
-                            .unwrap_or_else(|| "/run/user/1000".to_string())
-                    )
-                });
+            let socket = env.get("YDOTOOL_SOCKET").cloned().unwrap_or_else(|| {
+                format!(
+                    "{}/.ydotool_socket",
+                    env.get("XDG_RUNTIME_DIR")
+                        .cloned()
+                        .unwrap_or_else(|| "/run/user/1000".to_string())
+                )
+            });
             let ok = Path::new(&socket).exists() || Path::new("/tmp/.ydotool_socket").exists();
             out.push(Check::optional(
                 "ydotoold running",
                 ok,
-                if ok { &socket } else { "systemctl --user enable --now ydotool" },
+                if ok {
+                    &socket
+                } else {
+                    "systemctl --user enable --now ydotool"
+                },
             ));
         }
         let uinput_ok = Path::new("/dev/uinput").exists()
-            && unsafe { libc::access(b"/dev/uinput\0".as_ptr() as *const libc::c_char, libc::W_OK) } == 0;
+            && unsafe { libc::access(c"/dev/uinput".as_ptr(), libc::W_OK) } == 0;
         out.push(Check::optional(
             "/dev/uinput writable",
             uinput_ok,
@@ -234,9 +245,7 @@ pub fn run_checks() -> Vec<Check> {
     ));
 
     // network / proxy
-    match network::effective_proxy(
-        cfg.as_ref().map(|c| c.network.proxy.as_str()).unwrap_or(""),
-    ) {
+    match network::effective_proxy(cfg.as_ref().map(|c| c.network.proxy.as_str()).unwrap_or("")) {
         Ok(None) => {
             let has_env = ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
                 .iter()

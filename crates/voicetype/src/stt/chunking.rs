@@ -1,6 +1,6 @@
 //! Split long PCM into chunks for endpoints with a per-request length limit.
 
-use super::base::{CancelToken, SttBackend, STTError, STTResult};
+use super::base::{CancelToken, STTError, STTResult, SttBackend};
 use crate::audio::{rms_level, SAMPLE_RATE, SAMPLE_WIDTH};
 
 pub const MAX_CHUNK_SECONDS: f64 = 50.0;

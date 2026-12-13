@@ -9,7 +9,7 @@ pub mod segmenting;
 pub mod vosk_backend;
 pub mod whisper_backend;
 
-pub use base::{CancelToken, SttBackend, STTError, STTResult, StreamSession};
+pub use base::{CancelToken, STTError, STTResult, StreamSession, SttBackend};
 
 /// Register the built-in providers (the original does this on import).
 pub fn init() {

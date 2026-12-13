@@ -53,6 +53,6 @@ pub fn word_direction(word: &str, fallback: &'static str) -> &'static str {
 }
 
 /// The direction of every word of a list (see [`word_direction`]).
-pub fn word_directions<'a>(words: &[&'a str], fallback: &'static str) -> Vec<&'static str> {
+pub fn word_directions(words: &[&str], fallback: &'static str) -> Vec<&'static str> {
     words.iter().map(|w| word_direction(w, fallback)).collect()
 }

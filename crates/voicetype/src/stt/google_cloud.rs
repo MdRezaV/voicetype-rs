@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::base::{CancelToken, SttBackend, STTError, STTResult};
+use super::base::{CancelToken, STTError, STTResult, SttBackend};
 use super::chunking::transcribe_chunked;
 use crate::audio::{SAMPLE_RATE, SAMPLE_WIDTH};
 
@@ -80,10 +80,7 @@ impl GoogleCloudBackend {
         let status = response.status();
         let body = response.text().unwrap_or_default();
         if !status.is_success() {
-            return Err(super::google_free::classify(
-                Some(status.as_u16()),
-                &body,
-            ));
+            return Err(super::google_free::classify(Some(status.as_u16()), &body));
         }
         let Ok(value) = serde_json::from_str::<serde_json::Value>(&body) else {
             return Err(STTError::Other("the answer is not valid JSON".into()));
@@ -111,11 +108,7 @@ impl SttBackend for GoogleCloudBackend {
         "google_cloud"
     }
 
-    fn transcribe(
-        &self,
-        pcm: &[u8],
-        cancel: Option<&CancelToken>,
-    ) -> Result<STTResult, STTError> {
+    fn transcribe(&self, pcm: &[u8], cancel: Option<&CancelToken>) -> Result<STTResult, STTError> {
         let _ = cancel;
         let adapter = OneShot { inner: self };
         transcribe_chunked(&adapter, pcm, cancel)
@@ -132,11 +125,7 @@ impl SttBackend for OneShot<'_> {
         "google_cloud"
     }
 
-    fn transcribe(
-        &self,
-        pcm: &[u8],
-        _cancel: Option<&CancelToken>,
-    ) -> Result<STTResult, STTError> {
+    fn transcribe(&self, pcm: &[u8], _cancel: Option<&CancelToken>) -> Result<STTResult, STTError> {
         Ok(STTResult::final_text(self.inner.recognize(pcm)?.trim()))
     }
 }

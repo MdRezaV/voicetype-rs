@@ -185,7 +185,15 @@ mod tests {
         .unwrap();
         assert_eq!(
             pipeline.stage_names(),
-            ["strip", "hallucination", "zwnj", "digits", "fa_punct", "capitalize", "auto_punct"]
+            [
+                "strip",
+                "hallucination",
+                "zwnj",
+                "digits",
+                "fa_punct",
+                "capitalize",
+                "auto_punct"
+            ]
         );
     }
 }

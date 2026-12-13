@@ -63,15 +63,30 @@ impl Palette {
     /// Return a copy with every colour's alpha replaced by `alpha`.
     pub fn with_alpha(&self, alpha: f64) -> Palette {
         Palette {
-            background: Rgba::new(self.background.r, self.background.g, self.background.b, alpha),
+            background: Rgba::new(
+                self.background.r,
+                self.background.g,
+                self.background.b,
+                alpha,
+            ),
             border: Rgba::new(self.border.r, self.border.g, self.border.b, alpha),
             text: Rgba::new(self.text.r, self.text.g, self.text.b, alpha),
             text_dim: Rgba::new(self.text_dim.r, self.text_dim.g, self.text_dim.b, alpha),
             accent: Rgba::new(self.accent.r, self.accent.g, self.accent.b, alpha),
-            accent_alt: Rgba::new(self.accent_alt.r, self.accent_alt.g, self.accent_alt.b, alpha),
+            accent_alt: Rgba::new(
+                self.accent_alt.r,
+                self.accent_alt.g,
+                self.accent_alt.b,
+                alpha,
+            ),
             recording: Rgba::new(self.recording.r, self.recording.g, self.recording.b, alpha),
             paused: Rgba::new(self.paused.r, self.paused.g, self.paused.b, alpha),
-            processing: Rgba::new(self.processing.r, self.processing.g, self.processing.b, alpha),
+            processing: Rgba::new(
+                self.processing.r,
+                self.processing.g,
+                self.processing.b,
+                alpha,
+            ),
             error: Rgba::new(self.error.r, self.error.g, self.error.b, alpha),
             success: Rgba::new(self.success.r, self.success.g, self.success.b, alpha),
             bar_left: Rgba::new(self.bar_left.r, self.bar_left.g, self.bar_left.b, alpha),
@@ -307,7 +322,10 @@ pub fn resolve_palette(name: &str, base: Option<&Palette>) -> Palette {
     if key.is_empty() {
         return palette_by_name(DEFAULT_PALETTE).unwrap_or_default();
     }
-    if let Some((_, alias)) = ALIASES.iter().find(|(alias, _)| *alias == key.to_lowercase()) {
+    if let Some((_, alias)) = ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == key.to_lowercase())
+    {
         return palette_by_name(alias).unwrap_or_default();
     }
     if let Some(palette) = palette_by_name(&key.to_lowercase()) {
@@ -320,6 +338,45 @@ pub fn resolve_palette(name: &str, base: Option<&Palette>) -> Palette {
         return palette_from_css(&candidate, &base).unwrap_or(fallback);
     }
     palette_by_name(DEFAULT_PALETTE).unwrap_or_default()
+}
+
+/// The accent colour, honouring the `overlay.accent` override.
+///
+/// An empty value keeps the palette's accent; an unparsable one is ignored
+/// (with a warning) rather than taking the overlay down.
+pub fn resolve_accent(palette: &Palette, accent: &str) -> Rgba {
+    let value = accent.trim();
+    if value.is_empty() {
+        return palette.accent;
+    }
+    match hex_to_rgba(value) {
+        Ok(colour) => colour,
+        Err(_) => {
+            crate::log::get_logger("theme").warning(&format!(
+                "invalid overlay.accent {}; using the palette accent",
+                crate::config::py_repr_str(accent)
+            ));
+            palette.accent
+        }
+    }
+}
+
+/// Apply the accent override and the surface opacity to `palette`.
+///
+/// The opacity scales the alpha of the background colour, which is the card
+/// the whole HUD is drawn on; the palette's own alpha is kept, so a
+/// translucent palette stays translucent.
+pub fn style_palette(palette: &Palette, accent: &str, opacity: f64) -> Palette {
+    let mut styled = *palette;
+    styled.accent = resolve_accent(palette, accent);
+    let factor = opacity.clamp(0.0, 1.0);
+    styled.background = Rgba::new(
+        styled.background.r,
+        styled.background.g,
+        styled.background.b,
+        styled.background.a * factor,
+    );
+    styled
 }
 
 /// Holds the active palette and can reload it from disk.

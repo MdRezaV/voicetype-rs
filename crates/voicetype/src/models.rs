@@ -98,10 +98,7 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
 }
 
 /// Extract an archive, refusing the paths that would escape the destination.
-pub fn safe_extract(
-    archive: &Path,
-    dest: &Path,
-) -> Result<(), ModelError> {
+pub fn safe_extract(archive: &Path, dest: &Path) -> Result<(), ModelError> {
     let file = std::fs::File::open(archive)
         .map_err(|e| ModelError(format!("cannot read the archive: {e}")))?;
     let mut zip = zip::ZipArchive::new(file)
@@ -183,8 +180,8 @@ pub fn install(
     }
     let total = response.content_length().unwrap_or(0);
     let mut done = 0u64;
-    let mut file = std::fs::File::create(&archive)
-        .map_err(|e| ModelError(format!("download failed: {e}")))?;
+    let mut file =
+        std::fs::File::create(&archive).map_err(|e| ModelError(format!("download failed: {e}")))?;
     let mut buffer = vec![0u8; 1 << 20];
     loop {
         let read = response
@@ -203,8 +200,8 @@ pub fn install(
     }
     drop(file);
 
-    let digest = sha256_file(&archive)
-        .map_err(|e| ModelError(format!("cannot read the archive: {e}")))?;
+    let digest =
+        sha256_file(&archive).map_err(|e| ModelError(format!("cannot read the archive: {e}")))?;
     if let Some(expected) = expected {
         if digest != expected.to_lowercase() {
             return Err(ModelError(format!(

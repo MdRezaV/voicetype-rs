@@ -18,35 +18,95 @@ pub const INSTALL_HINT: &str =
 
 /// The language codes the configuration accepts, with their English names.
 pub const LANGUAGES: [(&str, &str); 81] = [
-    ("af", "Afrikaans"), ("am", "Amharic"), ("ar", "Arabic"), ("az", "Azerbaijani"),
-    ("be", "Belarusian"), ("bg", "Bulgarian"), ("bn", "Bengali"), ("bs", "Bosnian"),
-    ("ca", "Catalan"), ("cs", "Czech"), ("cy", "Welsh"), ("da", "Danish"),
-    ("de", "German"), ("el", "Greek"), ("en", "English"), ("eo", "Esperanto"),
-    ("es", "Spanish"), ("et", "Estonian"), ("eu", "Basque"), ("fa", "Persian"),
-    ("fi", "Finnish"), ("fil", "Filipino"), ("fr", "French"), ("ga", "Irish"),
-    ("gl", "Galician"), ("gu", "Gujarati"), ("he", "Hebrew"), ("hi", "Hindi"),
-    ("hr", "Croatian"), ("hu", "Hungarian"), ("hy", "Armenian"), ("id", "Indonesian"),
-    ("is", "Icelandic"), ("it", "Italian"), ("ja", "Japanese"), ("ka", "Georgian"),
-    ("kk", "Kazakh"), ("km", "Khmer"), ("kn", "Kannada"), ("ko", "Korean"),
-    ("ku", "Kurdish"), ("ky", "Kyrgyz"), ("la", "Latin"), ("lt", "Lithuanian"),
-    ("lv", "Latvian"), ("mk", "Macedonian"), ("ml", "Malayalam"), ("mn", "Mongolian"),
-    ("mr", "Marathi"), ("ms", "Malay"), ("my", "Burmese"), ("ne", "Nepali"),
-    ("nl", "Dutch"), ("no", "Norwegian"), ("pa", "Punjabi"), ("pl", "Polish"),
-    ("ps", "Pashto"), ("pt", "Portuguese"), ("ro", "Romanian"), ("ru", "Russian"),
-    ("si", "Sinhala"), ("sk", "Slovak"), ("sl", "Slovenian"), ("sm", "Samoan"),
-    ("sq", "Albanian"), ("sr", "Serbian"), ("su", "Sundanese"), ("sv", "Swedish"),
-    ("sw", "Swahili"), ("ta", "Tamil"), ("te", "Telugu"), ("th", "Thai"),
-    ("tl", "Tagalog"), ("tr", "Turkish"), ("uk", "Ukrainian"), ("ur", "Urdu"),
-    ("uz", "Uzbek"), ("vi", "Vietnamese"), ("yo", "Yoruba"), ("zh", "Chinese"),
+    ("af", "Afrikaans"),
+    ("am", "Amharic"),
+    ("ar", "Arabic"),
+    ("az", "Azerbaijani"),
+    ("be", "Belarusian"),
+    ("bg", "Bulgarian"),
+    ("bn", "Bengali"),
+    ("bs", "Bosnian"),
+    ("ca", "Catalan"),
+    ("cs", "Czech"),
+    ("cy", "Welsh"),
+    ("da", "Danish"),
+    ("de", "German"),
+    ("el", "Greek"),
+    ("en", "English"),
+    ("eo", "Esperanto"),
+    ("es", "Spanish"),
+    ("et", "Estonian"),
+    ("eu", "Basque"),
+    ("fa", "Persian"),
+    ("fi", "Finnish"),
+    ("fil", "Filipino"),
+    ("fr", "French"),
+    ("ga", "Irish"),
+    ("gl", "Galician"),
+    ("gu", "Gujarati"),
+    ("he", "Hebrew"),
+    ("hi", "Hindi"),
+    ("hr", "Croatian"),
+    ("hu", "Hungarian"),
+    ("hy", "Armenian"),
+    ("id", "Indonesian"),
+    ("is", "Icelandic"),
+    ("it", "Italian"),
+    ("ja", "Japanese"),
+    ("ka", "Georgian"),
+    ("kk", "Kazakh"),
+    ("km", "Khmer"),
+    ("kn", "Kannada"),
+    ("ko", "Korean"),
+    ("ku", "Kurdish"),
+    ("ky", "Kyrgyz"),
+    ("la", "Latin"),
+    ("lt", "Lithuanian"),
+    ("lv", "Latvian"),
+    ("mk", "Macedonian"),
+    ("ml", "Malayalam"),
+    ("mn", "Mongolian"),
+    ("mr", "Marathi"),
+    ("ms", "Malay"),
+    ("my", "Burmese"),
+    ("ne", "Nepali"),
+    ("nl", "Dutch"),
+    ("no", "Norwegian"),
+    ("pa", "Punjabi"),
+    ("pl", "Polish"),
+    ("ps", "Pashto"),
+    ("pt", "Portuguese"),
+    ("ro", "Romanian"),
+    ("ru", "Russian"),
+    ("si", "Sinhala"),
+    ("sk", "Slovak"),
+    ("sl", "Slovenian"),
+    ("sm", "Samoan"),
+    ("sq", "Albanian"),
+    ("sr", "Serbian"),
+    ("su", "Sundanese"),
+    ("sv", "Swedish"),
+    ("sw", "Swahili"),
+    ("ta", "Tamil"),
+    ("te", "Telugu"),
+    ("th", "Thai"),
+    ("tl", "Tagalog"),
+    ("tr", "Turkish"),
+    ("uk", "Ukrainian"),
+    ("ur", "Urdu"),
+    ("uz", "Uzbek"),
+    ("vi", "Vietnamese"),
+    ("yo", "Yoruba"),
+    ("zh", "Chinese"),
     ("zu", "Zulu"),
 ];
 
 /// The regions that are a language of their own, not a variant of it.
 pub const REGION_LANGUAGES: [(&str, &str); 5] = [
-    ("zh-tw", "zh-Hant"),  // traditional Chinese
+    ("zh-tw", "zh-Hant"), // traditional Chinese
     ("zh-hk", "zh-Hant"),
     ("zh-hant", "zh-Hant"),
-    ("zh-cn", "zh"),       // simplified Chinese
+    ("zh-cn", "zh"), // simplified Chinese
     ("zh-hans", "zh"),
 ];
 
@@ -251,19 +311,17 @@ pub fn translate_with_fallback(
     let deadline = Instant::now() + Duration::from_secs_f64(timeout);
     let mut failures: Vec<String> = Vec::new();
     for service in services {
-        let remaining = deadline.saturating_duration_since(Instant::now()).as_secs_f64();
+        let remaining = deadline
+            .saturating_duration_since(Instant::now())
+            .as_secs_f64();
         if remaining <= 0.0 {
-            crate::log::get_logger("translate.services")
-                .warning(&format!("the translation budget of {}s is used up", py_g(timeout)));
+            crate::log::get_logger("translate.services").warning(&format!(
+                "the translation budget of {}s is used up",
+                py_g(timeout)
+            ));
             break;
         }
-        match caller.call(
-            text,
-            service,
-            from_language,
-            to_language,
-            remaining,
-        ) {
+        match caller.call(text, service, from_language, to_language, remaining) {
             Err(e) => {
                 let detail = reason(&e);
                 crate::log::get_logger("translate.services").warning(&format!(
@@ -283,8 +341,9 @@ pub fn translate_with_fallback(
                     }
                     return out;
                 }
-                crate::log::get_logger("translate.services")
-                    .warning(&format!("the '{service}' translation service returned nothing"));
+                crate::log::get_logger("translate.services").warning(&format!(
+                    "the '{service}' translation service returned nothing"
+                ));
                 failures.push(format!("{service} (no answer)"));
             }
         }
@@ -343,7 +402,7 @@ pub struct ServiceTranslator {
     pub source: String,
     pub timeout: f64,
     pub services: Vec<String>,
-    on_warning: Option<std::sync::Arc<dyn Fn(&str) + Send + Sync>>,
+    on_warning: Option<crate::log::WarningCallback>,
     call: Option<std::sync::Arc<dyn ServiceCall>>,
 }
 
@@ -352,7 +411,7 @@ impl ServiceTranslator {
         target: &str,
         source: &str,
         timeout: f64,
-        on_warning: Option<std::sync::Arc<dyn Fn(&str) + Send + Sync>>,
+        on_warning: Option<crate::log::WarningCallback>,
     ) -> ServiceTranslator {
         ServiceTranslator {
             target: target.to_string(),
@@ -480,15 +539,8 @@ mod tests {
 
     #[test]
     fn the_original_text_survives_a_failure() {
-        let out = translate_with_fallback(
-            "سلام",
-            "fa",
-            "en",
-            &SERVICE_ORDER,
-            1.0,
-            None,
-            Some(&Fail),
-        );
+        let out =
+            translate_with_fallback("سلام", "fa", "en", &SERVICE_ORDER, 1.0, None, Some(&Fail));
         assert_eq!(out, "سلام");
     }
 }

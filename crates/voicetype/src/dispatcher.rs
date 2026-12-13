@@ -9,7 +9,7 @@ use crate::audio::{rms_level, SAMPLE_RATE, SAMPLE_WIDTH};
 use crate::config::Config;
 use crate::log::{default_log_dir, get_logger};
 use crate::silence::{LevelAccumulator, SilenceDetector};
-use crate::stt::base::{CancelToken, SttBackend, STTError, StreamSession};
+use crate::stt::base::{CancelToken, STTError, StreamSession, SttBackend};
 use crate::stt::segmenting::SegmentedStream;
 
 pub const ERROR_DISPLAY_SECONDS: f64 = 2.0;
@@ -115,8 +115,7 @@ pub type AudioFactory =
     Arc<dyn Fn(Arc<dyn Fn(Vec<u8>) + Send + Sync>) -> Arc<dyn AudioSource> + Send + Sync>;
 
 /// The component factory of the dispatcher.
-pub type BuildFactory =
-    Arc<dyn Fn(&Config) -> Result<Components, String> + Send + Sync>;
+pub type BuildFactory = Arc<dyn Fn(&Config) -> Result<Components, String> + Send + Sync>;
 
 /// The mutable state of the dispatcher.
 struct Inner {
@@ -319,7 +318,11 @@ impl Dispatcher {
             }
             inner.session
         };
-        let audio = self.audio_source.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let audio = self
+            .audio_source
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
         let pcm = audio.map(|a| a.stop()).unwrap_or_default();
         self.release_media();
         self.set_state(State::Transcribing, "stop");
@@ -454,12 +457,8 @@ impl Dispatcher {
                 stop = true;
             }
         }
-        let max_samples = (self
-            .components()
-            .config
-            .audio
-            .max_buffer_seconds
-            * SAMPLE_RATE as f64) as usize;
+        let max_samples =
+            (self.components().config.audio.max_buffer_seconds * SAMPLE_RATE as f64) as usize;
         let samples = self.inner.lock().unwrap_or_else(|e| e.into_inner()).samples;
         if samples >= max_samples {
             get_logger("dispatcher").info("max recording length reached");
@@ -552,10 +551,7 @@ impl Dispatcher {
         let dispatcher = Arc::clone(self);
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs_f64(delay));
-            let guard = dispatcher
-                .inner
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
+            let guard = dispatcher.inner.lock().unwrap_or_else(|e| e.into_inner());
             if guard.state == State::Idle {
                 drop(guard);
                 overlay.hide();
@@ -587,10 +583,7 @@ impl Dispatcher {
         let dispatcher = Arc::clone(self);
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs_f64(delay));
-            let guard = dispatcher
-                .inner
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
+            let guard = dispatcher.inner.lock().unwrap_or_else(|e| e.into_inner());
             if guard.state == State::Idle {
                 drop(guard);
                 overlay.hide();

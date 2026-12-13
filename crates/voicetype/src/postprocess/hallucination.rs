@@ -24,8 +24,7 @@ const JUNK: [&str; 14] = [
 
 /// `^[\W_]*$` — the text holds nothing but punctuation.
 fn only_punctuation(text: &str) -> bool {
-    text.chars()
-        .all(|c| !is_word(c) || c == '_')
+    text.chars().all(|c| !is_word(c) || c == '_')
 }
 
 /// `^(.{1,12}?)(?:\s*\1){5,}$` — the same short phrase, over and over.
@@ -89,9 +88,7 @@ pub fn is_hallucination(text: &str) -> bool {
         return true;
     }
     let lowered = t.to_lowercase();
-    let low = lowered.trim_matches(|c| {
-        matches!(c, ' ' | '.' | '!' | '،' | '؟' | '?' | '…')
-    });
+    let low = lowered.trim_matches(|c| matches!(c, ' ' | '.' | '!' | '،' | '؟' | '?' | '…'));
     if JUNK.contains(&low) {
         return true;
     }

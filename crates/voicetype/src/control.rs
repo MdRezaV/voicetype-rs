@@ -27,10 +27,7 @@ pub fn socket_path() -> PathBuf {
             let uid = unsafe { libc::getuid() };
             let path = PathBuf::from(format!("/tmp/voicetype-{uid}"));
             let _ = std::fs::create_dir_all(&path);
-            let _ = std::fs::set_permissions(
-                &path,
-                std::fs::Permissions::from_mode(0o700),
-            );
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700));
             path.to_string_lossy().to_string()
         }
     };
@@ -88,16 +85,9 @@ where
             Err(_) => break,
         }
     }
-    let line: Vec<u8> = data
-        .split(|b| *b == b'\n')
-        .next()
-        .unwrap_or(&[])
-        .to_vec();
+    let line: Vec<u8> = data.split(|b| *b == b'\n').next().unwrap_or(&[]).to_vec();
     let reply = match parse_command(&line) {
-        None => format!(
-            "error unknown command (expected: {})",
-            COMMANDS.join(", ")
-        ),
+        None => format!("error unknown command (expected: {})", COMMANDS.join(", ")),
         Some(cmd) => handler(&cmd),
     };
     let mut writer = conn.try_clone()?;
@@ -140,10 +130,7 @@ impl ControlServer {
     pub fn start(&self) -> std::io::Result<()> {
         self.claim_path()?;
         let listener = UnixListener::bind(&self.path)?;
-        let _ = std::fs::set_permissions(
-            &self.path,
-            std::fs::Permissions::from_mode(0o600),
-        );
+        let _ = std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(0o600));
         listener.set_nonblocking(true)?;
         let stop = Arc::clone(&self.stop);
         self.stop.store(false, Ordering::SeqCst);
@@ -196,10 +183,12 @@ impl ControlServer {
 }
 
 /// The client side: send `cmd` and read the reply.
-pub fn send_command(cmd: &str, path: Option<&std::path::Path>, timeout: f64) -> Result<String, String> {
-    let path = path
-        .map(|p| p.to_path_buf())
-        .unwrap_or_else(socket_path);
+pub fn send_command(
+    cmd: &str,
+    path: Option<&std::path::Path>,
+    timeout: f64,
+) -> Result<String, String> {
+    let path = path.map(|p| p.to_path_buf()).unwrap_or_else(socket_path);
     let mut stream = match UnixStream::connect(&path) {
         Ok(s) => s,
         Err(e) => {

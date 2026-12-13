@@ -1,6 +1,5 @@
 //! The Google Translate backend (the free endpoint, no API key).
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use super::base::{TranslateError, Translator};
@@ -9,19 +8,21 @@ use crate::config::ConfigError;
 #[path = "language_tables.rs"]
 mod language_tables;
 
+/// The names and the codes of the languages the service knows.
+pub type LanguageTables = (
+    &'static [(&'static str, &'static str)],
+    &'static [(&'static str, &'static str)],
+);
+
 /// The direct API endpoint — unlike the web app it needs no token.
 pub const SERVICE_URLS: [&str; 1] = ["translate.googleapis.com"];
 
 /// How to install the optional dependency.
-pub const INSTALL_HINT: &str =
-    "pip install googletrans   (or: pip install 'voicetype[translate]')";
+pub const INSTALL_HINT: &str = "pip install googletrans   (or: pip install 'voicetype[translate]')";
 
 /// The language tables of the original.
-pub fn language_tables() -> (&'static [(&'static str, &'static str)], &'static [(&'static str, &'static str)]) {
-    (
-        language_tables::LANGUAGES,
-        language_tables::LANGCODES,
-    )
+pub fn language_tables() -> LanguageTables {
+    (language_tables::LANGUAGES, language_tables::LANGCODES)
 }
 
 /// Map a configured language to a language code.
@@ -29,19 +30,13 @@ pub fn language_tables() -> (&'static [(&'static str, &'static str)], &'static [
 /// Accepts a code (`en`, `zh-CN`), a name (`English`, `persian`) and a
 /// regional code (`en-US` → `en`).  `auto` is only allowed for the source
 /// language — Google then detects it.
-pub fn resolve_language(
-    value: &str,
-    path: &str,
-    allow_auto: bool,
-) -> Result<String, ConfigError> {
+pub fn resolve_language(value: &str, path: &str, allow_auto: bool) -> Result<String, ConfigError> {
     let raw = value.trim().to_lowercase();
     if allow_auto && (raw == "auto" || raw.is_empty()) {
         return Ok("auto".into());
     }
     if raw.is_empty() {
-        return Err(ConfigError(format!(
-            "config: '{path}' must not be empty"
-        )));
+        return Err(ConfigError(format!("config: '{path}' must not be empty")));
     }
     let (codes, names) = language_tables();
     if let Some((code, _)) = codes.iter().find(|(code, _)| *code == raw) {
@@ -75,7 +70,10 @@ pub fn language_label(code: &str) -> String {
         .or_else(|| {
             let normalised = key.replace('_', "-");
             let base = normalised.split('-').next().unwrap_or("");
-            codes.iter().find(|(code, _)| *code == base).map(|(_, name)| *name)
+            codes
+                .iter()
+                .find(|(code, _)| *code == base)
+                .map(|(_, name)| *name)
         });
     match name {
         Some(name) => name.to_uppercase(),
@@ -92,7 +90,7 @@ pub struct GoogleTranslator {
     pub source: String,
     pub timeout: f64,
     pub proxy: String,
-    on_warning: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    on_warning: Option<crate::log::WarningCallback>,
     label: String,
 }
 
@@ -102,7 +100,7 @@ impl GoogleTranslator {
         source: &str,
         timeout: f64,
         proxy: &str,
-        on_warning: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+        on_warning: Option<crate::log::WarningCallback>,
     ) -> GoogleTranslator {
         GoogleTranslator {
             target: target.to_string(),
@@ -123,9 +121,7 @@ impl GoogleTranslator {
                 builder = builder.proxy(proxy);
             }
         }
-        let client = builder
-            .build()
-            .map_err(|e| TranslateError(e.to_string()))?;
+        let client = builder.build().map_err(|e| TranslateError(e.to_string()))?;
         let url = format!(
             "https://{}/translate_a/single?client=gtx&sl={}&tl={}&dt=t&q={}",
             SERVICE_URLS[0],

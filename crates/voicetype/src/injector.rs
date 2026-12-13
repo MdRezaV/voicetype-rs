@@ -167,8 +167,16 @@ pub fn which(name: &str) -> Option<String> {
 }
 
 /// Pick the injection backend: `paste-wl`, `paste-x11`, `wtype`, `ydotool` or `xdotool`.
-pub fn choose_backend(session: &str, tools: &Tools, requested: &str) -> Result<&'static str, InjectionError> {
-    let requested = if requested == "paste" { "auto-paste" } else { requested };
+pub fn choose_backend(
+    session: &str,
+    tools: &Tools,
+    requested: &str,
+) -> Result<&'static str, InjectionError> {
+    let requested = if requested == "paste" {
+        "auto-paste"
+    } else {
+        requested
+    };
     if matches!(requested, "wtype" | "ydotool" | "xdotool") {
         let available = match requested {
             "wtype" => tools.wtype,
@@ -207,19 +215,20 @@ pub fn choose_backend(session: &str, tools: &Tools, requested: &str) -> Result<&
             if tools.xdotool && tools.xclip {
                 return Ok("paste-x11");
             }
-            return Err(InjectionError("paste on X11 needs xclip and xdotool".into()));
+            return Err(InjectionError(
+                "paste on X11 needs xclip and xdotool".into(),
+            ));
         }
         if tools.xdotool {
             return Ok("xdotool");
         }
     }
-    Err(InjectionError(
-        if wayland {
-            "no injection backend found — install wl-clipboard + ydotool (Wayland) or xdotool (X11)".into()
-        } else {
-            "no injection backend found — install xdotool".into()
-        },
-    ))
+    Err(InjectionError(if wayland {
+        "no injection backend found — install wl-clipboard + ydotool (Wayland) or xdotool (X11)"
+            .into()
+    } else {
+        "no injection backend found — install xdotool".into()
+    }))
 }
 
 /// The result of a command the injector ran.
@@ -232,14 +241,24 @@ pub struct RunOutput {
 
 /// How a command is run.
 pub trait CommandRunner: Send + Sync {
-    fn run(&self, cmd: &[String], stdin: Option<&[u8]>, capture: bool) -> std::io::Result<RunOutput>;
+    fn run(
+        &self,
+        cmd: &[String],
+        stdin: Option<&[u8]>,
+        capture: bool,
+    ) -> std::io::Result<RunOutput>;
 }
 
 /// The default runner: `subprocess.run` with a 10 s timeout.
 pub struct DefaultRunner;
 
 impl CommandRunner for DefaultRunner {
-    fn run(&self, cmd: &[String], stdin: Option<&[u8]>, capture: bool) -> std::io::Result<RunOutput> {
+    fn run(
+        &self,
+        cmd: &[String],
+        stdin: Option<&[u8]>,
+        capture: bool,
+    ) -> std::io::Result<RunOutput> {
         let mut command = Command::new(&cmd[0]);
         command
             .args(&cmd[1..])
@@ -248,8 +267,16 @@ impl CommandRunner for DefaultRunner {
             } else {
                 Stdio::null()
             })
-            .stdout(if capture { Stdio::piped() } else { Stdio::null() })
-            .stderr(if capture { Stdio::piped() } else { Stdio::null() });
+            .stdout(if capture {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stderr(if capture {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            });
         let mut child = command.spawn()?;
         if let (Some(data), Some(mut pipe)) = (stdin, child.stdin.take()) {
             let _ = pipe.write_all(data);
@@ -275,7 +302,12 @@ pub struct TextInjector {
 impl TextInjector {
     /// Build the injector for `cfg`; the backend is chosen right away.
     pub fn new(cfg: InjectorConfig) -> Result<TextInjector, InjectionError> {
-        TextInjector::with_runner(cfg, detect_session(&current_env()), Tools::detect(), Box::new(DefaultRunner))
+        TextInjector::with_runner(
+            cfg,
+            detect_session(&current_env()),
+            Tools::detect(),
+            Box::new(DefaultRunner),
+        )
     }
 
     /// Build the injector with an explicit session, tool set and runner.
@@ -480,7 +512,10 @@ impl TextInjector {
 
     fn paste_wayland(&self, text: &str) -> Result<(), InjectionError> {
         let saved = self.wl_save();
-        self.check(self.wl_copy(text.as_bytes(), "text/plain;charset=utf-8")?, "wl-copy")?;
+        self.check(
+            self.wl_copy(text.as_bytes(), "text/plain;charset=utf-8")?,
+            "wl-copy",
+        )?;
         std::thread::sleep(Duration::from_millis(50));
         let shortcut = self.paste_shortcut();
         let keys: Vec<String> = if shortcut == "ctrl+shift+v" {
@@ -517,7 +552,12 @@ impl TextInjector {
         let saved = if self.cfg.restore_clipboard && self.tools.xclip {
             self.runner
                 .run(
-                    &["xclip".into(), "-selection".into(), "clipboard".into(), "-o".into()],
+                    &[
+                        "xclip".into(),
+                        "-selection".into(),
+                        "clipboard".into(),
+                        "-o".into(),
+                    ],
                     None,
                     true,
                 )
@@ -591,7 +631,10 @@ mod tests {
             ydotool: true,
             ..Default::default()
         };
-        assert_eq!(choose_backend("wayland", &tools, "auto").unwrap(), "paste-wl");
+        assert_eq!(
+            choose_backend("wayland", &tools, "auto").unwrap(),
+            "paste-wl"
+        );
         // "auto" prefers the direct typing on X11; "paste" asks for the clipboard.
         let tools = Tools {
             xdotool: true,

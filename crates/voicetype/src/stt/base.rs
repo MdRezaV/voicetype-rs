@@ -136,11 +136,7 @@ pub trait SttBackend: Send + Sync {
     }
 
     /// Transcribe a whole utterance of 16 kHz mono int16 PCM.
-    fn transcribe(
-        &self,
-        pcm: &[u8],
-        cancel: Option<&CancelToken>,
-    ) -> Result<STTResult, STTError>;
+    fn transcribe(&self, pcm: &[u8], cancel: Option<&CancelToken>) -> Result<STTResult, STTError>;
 
     /// Streaming backends return a session; others return `None`.
     fn open_stream(&self) -> Option<Box<dyn StreamSession>> {

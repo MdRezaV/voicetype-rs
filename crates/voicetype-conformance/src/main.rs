@@ -11,12 +11,13 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::{json, Map, Value};
 use voicetype::config::{self, Config, PostprocessConfig};
-use voicetype::injector;
-use voicetype::metrics;
-use voicetype::network;
 use voicetype::control;
 use voicetype::hotkey;
+use voicetype::injector;
+use voicetype::metrics;
 use voicetype::models;
+use voicetype::network;
+use voicetype::overlay::logic;
 use voicetype::postprocess::{commands, hallucination, persian, pipeline, replacements, terms};
 use voicetype::silence::{LevelAccumulator, SilenceDetector};
 use voicetype::text;
@@ -101,7 +102,8 @@ fn parse_config_text(text: &str) -> Result<Value, String> {
         Ok(t) => t,
         Err(e) => return Err(format!("config: {e}")),
     };
-    let mut map: std::collections::BTreeMap<String, config::Value> = std::collections::BTreeMap::new();
+    let mut map: std::collections::BTreeMap<String, config::Value> =
+        std::collections::BTreeMap::new();
     for (k, v) in table {
         map.insert(k, toml_to_config_value(&v));
     }
@@ -137,7 +139,9 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
             let text = arg_str(args, "text");
             pipeline.apply(&text).map(Value::String)
         }
-        "postprocess.normalize_zwnj" => Ok(Value::String(persian::normalize_zwnj(&arg_str(args, "text")))),
+        "postprocess.normalize_zwnj" => Ok(Value::String(persian::normalize_zwnj(&arg_str(
+            args, "text",
+        )))),
         "postprocess.convert_digits" => Ok(Value::String(persian::convert_digits(
             &arg_str(args, "text"),
             &arg_str(args, "target"),
@@ -154,12 +158,12 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
             Some(v) => Value::String(v.to_string()),
             None => Value::Null,
         }),
-        "postprocess.capitalize_first" => Ok(Value::String(pipeline::capitalize_first(
-            &arg_str(args, "text"),
-        ))),
-        "postprocess.auto_punctuate" => Ok(Value::String(pipeline::auto_punctuate(
-            &arg_str(args, "text"),
-        ))),
+        "postprocess.capitalize_first" => Ok(Value::String(pipeline::capitalize_first(&arg_str(
+            args, "text",
+        )))),
+        "postprocess.auto_punctuate" => Ok(Value::String(pipeline::auto_punctuate(&arg_str(
+            args, "text",
+        )))),
         "postprocess.compile_replacements" => {
             let pairs: Vec<(String, String)> = args
                 .get("pairs")
@@ -190,11 +194,15 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
         }
 
         // ------------------------------------------------------------- text
-        "text.base_direction" => Ok(Value::String(text::base_direction(&arg_str(args, "text")).into())),
-        "text.first_strong_direction" => Ok(match text::first_strong_direction(&arg_str(args, "text")) {
-            Some(v) => Value::String(v.into()),
-            None => Value::Null,
-        }),
+        "text.base_direction" => Ok(Value::String(
+            text::base_direction(&arg_str(args, "text")).into(),
+        )),
+        "text.first_strong_direction" => {
+            Ok(match text::first_strong_direction(&arg_str(args, "text")) {
+                Some(v) => Value::String(v.into()),
+                None => Value::Null,
+            })
+        }
         "text.is_rtl" => Ok(Value::Bool(text::is_rtl(&arg_str(args, "text")))),
         "text.word_direction" => {
             let fallback = args
@@ -311,7 +319,9 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
         "silence.detect" => {
             let mut detector = SilenceDetector::with_options(
                 arg_f64(args, "timeout_seconds"),
-                args.get("poll_interval").and_then(|v| v.as_f64()).unwrap_or(0.1),
+                args.get("poll_interval")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.1),
                 arg_f64(args, "fixed_threshold"),
             );
             let levels: Vec<f64> = args
@@ -328,7 +338,9 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
         }
         "silence.accumulator" => {
             let mut acc = LevelAccumulator::new(
-                args.get("samples_per_tick").and_then(|v| v.as_u64()).unwrap_or(1600) as usize,
+                args.get("samples_per_tick")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(1600) as usize,
             );
             let chunks: Vec<(f64, usize)> = args
                 .get("chunks")
@@ -337,10 +349,7 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                     a.iter()
                         .filter_map(|c| {
                             let pair = c.as_array()?;
-                            Some((
-                                pair.first()?.as_f64()?,
-                                pair.get(1)?.as_u64()? as usize,
-                            ))
+                            Some((pair.first()?.as_f64()?, pair.get(1)?.as_u64()? as usize))
                         })
                         .collect()
                 })
@@ -399,12 +408,7 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
             let map = palette.to_map();
             Ok(Value::Object(
                 map.iter()
-                    .map(|(k, v)| {
-                        (
-                            k.to_string(),
-                            json!([v.r, v.g, v.b, v.a]),
-                        )
-                    })
+                    .map(|(k, v)| (k.to_string(), json!([v.r, v.g, v.b, v.a])))
                     .collect(),
             ))
         }
@@ -426,7 +430,10 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
             ))
         }
         "theme.palette_names" => Ok(Value::Array(
-            theme::palette_names().into_iter().map(|n| Value::String(n.to_string())).collect(),
+            theme::palette_names()
+                .into_iter()
+                .map(|n| Value::String(n.to_string()))
+                .collect(),
         )),
 
         // ----------------------------------------------------------------- ui
@@ -440,7 +447,9 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                 "ease_in_out" => easing::ease_in_out(value),
                 "ease_out_quad" => easing::ease_out_quad(value),
                 "ease_out_back" => easing::ease_out_back(value),
-                "progress" => easing::progress(value, arg_f64(args, "duration"), arg_f64(args, "delay")),
+                "progress" => {
+                    easing::progress(value, arg_f64(args, "duration"), arg_f64(args, "delay"))
+                }
                 other => return Err(format!("unknown easing fn '{other}'")),
             };
             Ok(Value::Number(
@@ -448,7 +457,8 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
             ))
         }
         "ui.auto_gain" => {
-            let mut gain = animations::AutoGain::new(arg_f64(args, "min_gain"), arg_f64(args, "noise_floor"));
+            let mut gain =
+                animations::AutoGain::new(arg_f64(args, "min_gain"), arg_f64(args, "noise_floor"));
             let peaks: Vec<f64> = args
                 .get("peaks")
                 .and_then(|v| v.as_array())
@@ -456,20 +466,29 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                 .unwrap_or_default();
             let values: Vec<Value> = peaks
                 .iter()
-                .map(|p| Value::Number(serde_json::Number::from_f64(gain.update(*p)).unwrap_or(serde_json::Number::from(0))))
+                .map(|p| {
+                    Value::Number(
+                        serde_json::Number::from_f64(gain.update(*p))
+                            .unwrap_or(serde_json::Number::from(0)),
+                    )
+                })
                 .collect();
             Ok(Value::Array(values))
         }
         "ui.fade" => {
-            let duration = args.get("duration_ms").and_then(|v| v.as_i64()).unwrap_or(140);
+            let duration = args
+                .get("duration_ms")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(140);
             let mut envelope = animations::FadeEnvelope::with_clock(duration, || 0.0);
             let mut values = Vec::new();
             for step in 0..args.get("steps").and_then(|v| v.as_u64()).unwrap_or(5) {
                 let now = step as f64 * 0.05;
-                let target = if step == 0 { 1.0 } else { 1.0 };
+                let target = 1.0;
                 envelope.set_target_at(target, now);
                 values.push(Value::Number(
-                    serde_json::Number::from_f64(envelope.tick(now + 0.05)).unwrap_or(serde_json::Number::from(0)),
+                    serde_json::Number::from_f64(envelope.tick(now + 0.05))
+                        .unwrap_or(serde_json::Number::from(0)),
                 ));
             }
             Ok(Value::Array(values))
@@ -522,7 +541,12 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                 durations_ms: args
                     .get("durations_ms")
                     .and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|v| v.as_u64()).map(|v| v as u32).collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|v| v.as_u64())
+                            .map(|v| v as u32)
+                            .collect()
+                    })
                     .unwrap_or_default(),
                 gap_ms: args.get("gap_ms").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
             };
@@ -549,6 +573,87 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
         // ------------------------------------------------------- config files
         "config.sample" => Ok(Value::String(config::SAMPLE_CONFIG.to_string())),
 
+        // ----------------------------------------------------------- overlay
+        "overlay.resolve_anchors" => {
+            let anchors = logic::resolve_anchors(
+                &arg_str(args, "position"),
+                &arg_str(args, "anchor_horizontal"),
+                args.get("offset_x").and_then(|v| v.as_i64()).unwrap_or(0),
+                args.get("offset_y").and_then(|v| v.as_i64()).unwrap_or(0),
+            );
+            let mut margins = Map::new();
+            for (name, value) in &anchors.margins {
+                margins.insert(name.clone(), json!(value));
+            }
+            Ok(json!({
+                "edges": anchors.edges,
+                "margins": margins,
+            }))
+        }
+        "overlay.status_text_for" => Ok(Value::String(logic::status_text_for(&arg_str(
+            args, "mode",
+        )))),
+        "overlay.mode_sound" => Ok(
+            match logic::mode_sound(&arg_str(args, "previous"), &arg_str(args, "mode")) {
+                Some(cue) => Value::String(cue),
+                None => Value::Null,
+            },
+        ),
+        "overlay.meter_audio" => {
+            let samples: Vec<f64> = args
+                .get("samples")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
+                .unwrap_or_default();
+            let enabled = args
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let (level, out) = logic::meter_audio(enabled, arg_f64(args, "level"), &samples);
+            Ok(json!({
+                "level": level,
+                "samples": out,
+            }))
+        }
+        "overlay.smooth" => Ok(json!(logic::smooth(
+            arg_f64(args, "current"),
+            arg_f64(args, "target"),
+            args.get("factor")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(logic::LEVEL_SMOOTHING),
+        ))),
+        "overlay.resolve_accent" => {
+            let palette = theme::resolve_palette(&arg_str(args, "theme"), None);
+            Ok(json!(theme::resolve_accent(
+                &palette,
+                &arg_str(args, "accent")
+            )
+            .as_array()))
+        }
+        "overlay.style_palette" => {
+            let palette = theme::style_palette(
+                &theme::resolve_palette(&arg_str(args, "theme"), None),
+                &arg_str(args, "accent"),
+                arg_f64(args, "opacity"),
+            );
+            Ok(json!({
+                "background": palette.background.as_array(),
+                "border": palette.border.as_array(),
+                "text": palette.text.as_array(),
+                "text_dim": palette.text_dim.as_array(),
+                "accent": palette.accent.as_array(),
+                "accent_alt": palette.accent_alt.as_array(),
+                "recording": palette.recording.as_array(),
+                "paused": palette.paused.as_array(),
+                "processing": palette.processing.as_array(),
+                "error": palette.error.as_array(),
+                "success": palette.success.as_array(),
+                "bar_left": palette.bar_left.as_array(),
+                "bar_right": palette.bar_right.as_array(),
+                "shadow": palette.shadow.as_array(),
+            }))
+        }
+
         // --------------------------------------------------------------- hud
         "hud.state" => Ok(Value::String(
             hud::state_label(hud_state(&arg_str(args, "state"))).to_string(),
@@ -557,9 +662,9 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
             &theme::resolve_palette("nocturne", None),
             hud_state(&arg_str(args, "state")),
         ))),
-        "hud.inner_surface" => Ok(json!(hud::inner_surface(
-            &theme::resolve_palette("nocturne", None)
-        ))),
+        "hud.inner_surface" => Ok(json!(hud::inner_surface(&theme::resolve_palette(
+            "nocturne", None
+        )))),
         "hud.font_sizes" => Ok(json!(hud::hud_font_sizes(
             arg_f64(args, "configured"),
             arg_f64(args, "system_size"),
@@ -619,7 +724,11 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
             Ok(Value::Array(
                 hud::resample(&values, count)
                     .into_iter()
-                    .map(|v| Value::Number(serde_json::Number::from_f64(v).unwrap_or(serde_json::Number::from(0))))
+                    .map(|v| {
+                        Value::Number(
+                            serde_json::Number::from_f64(v).unwrap_or(serde_json::Number::from(0)),
+                        )
+                    })
                     .collect(),
             ))
         }
@@ -638,7 +747,9 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                         let changed = ticker.set(
                             step.get("primary").and_then(|v| v.as_str()).unwrap_or(""),
                             step.get("secondary").and_then(|v| v.as_str()).unwrap_or(""),
-                            step.get("instant").and_then(|v| v.as_bool()).unwrap_or(false),
+                            step.get("instant")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
                             step.get("live").and_then(|v| v.as_bool()).unwrap_or(false),
                         );
                         out.push(json!({ "changed": changed }));
@@ -648,11 +759,14 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                         out.push(json!({}));
                     }
                     "set_roll" => {
-                        ticker.set_roll(step.get("distance").and_then(|v| v.as_f64()).unwrap_or(0.0));
+                        ticker
+                            .set_roll(step.get("distance").and_then(|v| v.as_f64()).unwrap_or(0.0));
                         out.push(json!({}));
                     }
                     "set_overflow" => {
-                        ticker.set_overflow(step.get("overflow").and_then(|v| v.as_f64()).unwrap_or(0.0));
+                        ticker.set_overflow(
+                            step.get("overflow").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                        );
                         out.push(json!({}));
                     }
                     _ => out.push(json!({})),
@@ -677,7 +791,11 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                 .cloned()
                 .unwrap_or_default()
             {
-                let state = hud_state(step.get("state").and_then(|v| v.as_str()).unwrap_or("ready"));
+                let state = hud_state(
+                    step.get("state")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("ready"),
+                );
                 let level = step.get("level").and_then(|v| v.as_f64()).unwrap_or(0.0);
                 let history: Vec<f64> = step
                     .get("history")
@@ -715,9 +833,9 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                 Err(e) => Err(e.0),
             }
         }
-        "translate.language_label" => Ok(Value::String(
-            voicetype::translate::language_label(&arg_str(args, "code")),
-        )),
+        "translate.language_label" => Ok(Value::String(voicetype::translate::language_label(
+            &arg_str(args, "code"),
+        ))),
         "translate.with_fallback" => {
             let services = arg_strings(args, "services");
             let text = arg_str(args, "text");
@@ -750,7 +868,10 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
             ))
         }
         "stt.classify" => {
-            let status = args.get("status").and_then(|v| v.as_u64()).map(|v| v as u16);
+            let status = args
+                .get("status")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as u16);
             let message = arg_str(args, "message");
             let failure = match arg_str(args, "kind").as_str() {
                 "unknown_value" => voicetype::stt::google_free::Failure::UnknownValue,
@@ -835,7 +956,10 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                 name: arg_str(args, "name"),
                 ok: arg_bool(args, "ok"),
                 detail: arg_str(args, "detail"),
-                required: args.get("required").and_then(|v| v.as_bool()).unwrap_or(true),
+                required: args
+                    .get("required")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true),
             };
             Ok(Value::String(check.line()))
         }
@@ -892,11 +1016,19 @@ fn main() {
         let parsed: Value = match serde_json::from_str(&line) {
             Ok(v) => v,
             Err(e) => {
-                let _ = writeln!(out, "{}", json!({"ok": false, "error": format!("bad json: {e}")}));
+                let _ = writeln!(
+                    out,
+                    "{}",
+                    json!({"ok": false, "error": format!("bad json: {e}")})
+                );
                 continue;
             }
         };
-        let op = parsed.get("op").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let op = parsed
+            .get("op")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         let args = parsed
             .get("args")
             .and_then(|v| v.as_object())

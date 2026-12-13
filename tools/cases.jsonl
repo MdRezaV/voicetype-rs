@@ -5188,6 +5188,172 @@
 {"op": "sounds.render_wav", "args": {"frequency": 400.0, "durations_ms": [145, 190], "gap_ms": 5}}
 {"op": "models.list", "args": {}}
 {"op": "config.sample", "args": {}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "left", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "left", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "left", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "center", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "center", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "center", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "right", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "right", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "right", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "nonsense", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "nonsense", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "nonsense", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "top", "anchor_horizontal": "", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "left", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "left", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "left", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "center", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "center", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "center", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "right", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "right", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "right", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "nonsense", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "nonsense", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "nonsense", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "center", "anchor_horizontal": "", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "left", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "left", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "left", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "center", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "center", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "center", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "right", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "right", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "right", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "nonsense", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "nonsense", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "nonsense", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "bottom", "anchor_horizontal": "", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "left", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "left", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "left", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "center", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "center", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "center", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "right", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "right", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "right", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "nonsense", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "nonsense", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "nonsense", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "nonsense", "anchor_horizontal": "", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "left", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "left", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "left", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "center", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "center", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "center", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "right", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "right", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "right", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "nonsense", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "nonsense", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "nonsense", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "", "anchor_horizontal": "", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "left", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "left", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "left", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "center", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "center", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "center", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "right", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "right", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "right", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "nonsense", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "nonsense", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "nonsense", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "", "offset_x": 0, "offset_y": 12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "", "offset_x": -5, "offset_y": -12}}
+{"op": "overlay.resolve_anchors", "args": {"position": "TOP", "anchor_horizontal": "", "offset_x": 30, "offset_y": 0}}
+{"op": "overlay.status_text_for", "args": {"mode": "listening"}}
+{"op": "overlay.mode_sound", "args": {"previous": "listening", "mode": "listening"}}
+{"op": "overlay.mode_sound", "args": {"previous": "hidden", "mode": "listening"}}
+{"op": "overlay.mode_sound", "args": {"previous": "error", "mode": "listening"}}
+{"op": "overlay.mode_sound", "args": {"previous": "", "mode": "listening"}}
+{"op": "overlay.status_text_for", "args": {"mode": "processing"}}
+{"op": "overlay.mode_sound", "args": {"previous": "listening", "mode": "processing"}}
+{"op": "overlay.mode_sound", "args": {"previous": "hidden", "mode": "processing"}}
+{"op": "overlay.mode_sound", "args": {"previous": "error", "mode": "processing"}}
+{"op": "overlay.mode_sound", "args": {"previous": "", "mode": "processing"}}
+{"op": "overlay.status_text_for", "args": {"mode": "translating"}}
+{"op": "overlay.mode_sound", "args": {"previous": "listening", "mode": "translating"}}
+{"op": "overlay.mode_sound", "args": {"previous": "hidden", "mode": "translating"}}
+{"op": "overlay.mode_sound", "args": {"previous": "error", "mode": "translating"}}
+{"op": "overlay.mode_sound", "args": {"previous": "", "mode": "translating"}}
+{"op": "overlay.status_text_for", "args": {"mode": "success"}}
+{"op": "overlay.mode_sound", "args": {"previous": "listening", "mode": "success"}}
+{"op": "overlay.mode_sound", "args": {"previous": "hidden", "mode": "success"}}
+{"op": "overlay.mode_sound", "args": {"previous": "error", "mode": "success"}}
+{"op": "overlay.mode_sound", "args": {"previous": "", "mode": "success"}}
+{"op": "overlay.status_text_for", "args": {"mode": "error"}}
+{"op": "overlay.mode_sound", "args": {"previous": "listening", "mode": "error"}}
+{"op": "overlay.mode_sound", "args": {"previous": "hidden", "mode": "error"}}
+{"op": "overlay.mode_sound", "args": {"previous": "error", "mode": "error"}}
+{"op": "overlay.mode_sound", "args": {"previous": "", "mode": "error"}}
+{"op": "overlay.status_text_for", "args": {"mode": "warning"}}
+{"op": "overlay.mode_sound", "args": {"previous": "listening", "mode": "warning"}}
+{"op": "overlay.mode_sound", "args": {"previous": "hidden", "mode": "warning"}}
+{"op": "overlay.mode_sound", "args": {"previous": "error", "mode": "warning"}}
+{"op": "overlay.mode_sound", "args": {"previous": "", "mode": "warning"}}
+{"op": "overlay.status_text_for", "args": {"mode": "hidden"}}
+{"op": "overlay.mode_sound", "args": {"previous": "listening", "mode": "hidden"}}
+{"op": "overlay.mode_sound", "args": {"previous": "hidden", "mode": "hidden"}}
+{"op": "overlay.mode_sound", "args": {"previous": "error", "mode": "hidden"}}
+{"op": "overlay.mode_sound", "args": {"previous": "", "mode": "hidden"}}
+{"op": "overlay.status_text_for", "args": {"mode": "nonsense"}}
+{"op": "overlay.mode_sound", "args": {"previous": "listening", "mode": "nonsense"}}
+{"op": "overlay.mode_sound", "args": {"previous": "hidden", "mode": "nonsense"}}
+{"op": "overlay.mode_sound", "args": {"previous": "error", "mode": "nonsense"}}
+{"op": "overlay.mode_sound", "args": {"previous": "", "mode": "nonsense"}}
+{"op": "overlay.status_text_for", "args": {"mode": ""}}
+{"op": "overlay.mode_sound", "args": {"previous": "listening", "mode": ""}}
+{"op": "overlay.mode_sound", "args": {"previous": "hidden", "mode": ""}}
+{"op": "overlay.mode_sound", "args": {"previous": "error", "mode": ""}}
+{"op": "overlay.mode_sound", "args": {"previous": "", "mode": ""}}
+{"op": "overlay.meter_audio", "args": {"enabled": true, "level": 0.0, "samples": [0.1, 0.4, 0.9]}}
+{"op": "overlay.meter_audio", "args": {"enabled": true, "level": 0.5, "samples": [0.1, 0.4, 0.9]}}
+{"op": "overlay.meter_audio", "args": {"enabled": true, "level": 1.0, "samples": [0.1, 0.4, 0.9]}}
+{"op": "overlay.meter_audio", "args": {"enabled": false, "level": 0.0, "samples": [0.1, 0.4, 0.9]}}
+{"op": "overlay.meter_audio", "args": {"enabled": false, "level": 0.5, "samples": [0.1, 0.4, 0.9]}}
+{"op": "overlay.meter_audio", "args": {"enabled": false, "level": 1.0, "samples": [0.1, 0.4, 0.9]}}
+{"op": "overlay.smooth", "args": {"current": 0.0, "target": 1.0, "factor": 0.35}}
+{"op": "overlay.smooth", "args": {"current": 1.0, "target": 0.0, "factor": 0.35}}
+{"op": "overlay.smooth", "args": {"current": 0.5, "target": 0.5, "factor": 0.35}}
+{"op": "overlay.smooth", "args": {"current": 0.0, "target": 1.0, "factor": 1.0}}
+{"op": "overlay.smooth", "args": {"current": 0.25, "target": 0.75, "factor": 0.0}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nocturne", "accent": ""}}
+{"op": "overlay.style_palette", "args": {"theme": "nocturne", "accent": "", "opacity": 0.86}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nord", "accent": ""}}
+{"op": "overlay.style_palette", "args": {"theme": "nord", "accent": "", "opacity": 0.86}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nocturne", "accent": "#ff8800"}}
+{"op": "overlay.style_palette", "args": {"theme": "nocturne", "accent": "#ff8800", "opacity": 0.86}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nord", "accent": "#ff8800"}}
+{"op": "overlay.style_palette", "args": {"theme": "nord", "accent": "#ff8800", "opacity": 0.86}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nocturne", "accent": "ff8800"}}
+{"op": "overlay.style_palette", "args": {"theme": "nocturne", "accent": "ff8800", "opacity": 0.86}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nord", "accent": "ff8800"}}
+{"op": "overlay.style_palette", "args": {"theme": "nord", "accent": "ff8800", "opacity": 0.86}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nocturne", "accent": "not a colour"}}
+{"op": "overlay.style_palette", "args": {"theme": "nocturne", "accent": "not a colour", "opacity": 0.86}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nord", "accent": "not a colour"}}
+{"op": "overlay.style_palette", "args": {"theme": "nord", "accent": "not a colour", "opacity": 0.86}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nocturne", "accent": "  #123456  "}}
+{"op": "overlay.style_palette", "args": {"theme": "nocturne", "accent": "  #123456  ", "opacity": 0.86}}
+{"op": "overlay.resolve_accent", "args": {"theme": "nord", "accent": "  #123456  "}}
+{"op": "overlay.style_palette", "args": {"theme": "nord", "accent": "  #123456  ", "opacity": 0.86}}
 {"op": "hud.state", "args": {"state": "listening"}}
 {"op": "hud.color", "args": {"state": "listening"}}
 {"op": "hud.state", "args": {"state": "transcribing"}}

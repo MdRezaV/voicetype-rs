@@ -225,7 +225,11 @@ pub fn persian_punctuation(text: &str) -> String {
             ',' => {
                 let before_digit = i > 0 && is_decimal(chars[i - 1]);
                 let after_digit = i + 1 < chars.len() && is_decimal(chars[i + 1]);
-                out.push(if before_digit || after_digit { ',' } else { '،' });
+                out.push(if before_digit || after_digit {
+                    ','
+                } else {
+                    '،'
+                });
             }
             '?' => out.push('؟'),
             ';' => out.push('؛'),

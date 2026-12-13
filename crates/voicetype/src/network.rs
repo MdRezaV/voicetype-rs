@@ -135,10 +135,7 @@ impl UrlParts {
     /// The raw (still percent-encoded) user name.
     pub fn username(&self) -> Option<String> {
         let (userinfo, _hostinfo) = self.userinfo();
-        if userinfo.is_none() {
-            return None;
-        }
-        let userinfo = userinfo.unwrap();
+        let userinfo = userinfo?;
         match userinfo.split_once(':') {
             Some((u, _)) => Some(u.to_string()),
             None => Some(userinfo),
@@ -200,9 +197,7 @@ pub fn urlsplit(url: &str) -> UrlParts {
             .find('/')
             .into_iter()
             .chain(tail.find('?'))
-            .into_iter()
             .chain(tail.find('#'))
-            .into_iter()
             .min()
             .unwrap_or(tail.len());
         netloc = tail[..cut].to_string();
@@ -248,13 +243,10 @@ pub fn unquote(text: &str) -> String {
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
             let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok();
-            match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                Some(byte) => {
-                    out.push(byte);
-                    i += 3;
-                    continue;
-                }
-                None => {}
+            if let Some(byte) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(byte);
+                i += 3;
+                continue;
             }
         }
         out.push(bytes[i]);
@@ -331,7 +323,10 @@ pub fn bypass(host: &str, patterns: &[String]) -> bool {
         }
         let p = p.trim_start_matches('*');
         let dotted = p.trim_start_matches('.');
-        if h == dotted || (p.starts_with('.') && h.ends_with(p)) || h.ends_with(&format!(".{dotted}")) {
+        if h == dotted
+            || (p.starts_with('.') && h.ends_with(p))
+            || h.ends_with(&format!(".{dotted}"))
+        {
             return true;
         }
     }
@@ -343,7 +338,10 @@ pub fn effective_proxy(config_proxy: &str) -> Result<Option<ProxySpec>, ProxyErr
     let text = if !config_proxy.trim().is_empty() {
         config_proxy.trim().to_string()
     } else {
-        std::env::var(ENV_PROXY).unwrap_or_default().trim().to_string()
+        std::env::var(ENV_PROXY)
+            .unwrap_or_default()
+            .trim()
+            .to_string()
     };
     if text.is_empty() {
         Ok(None)
@@ -475,12 +473,7 @@ mod tests {
         let spec = parse_proxy("socks5://user:p%40ss@host:1080").unwrap();
         assert_eq!(spec.username.as_deref(), Some("user"));
         assert_eq!(spec.password.as_deref(), Some("p@ss"));
-        assert_eq!(
-            spec.url(),
-            "socks5://user:p%40ss@host:1080"
-                .replace("p%40ss", "p%40ss")
-                .as_str()
-        );
+        assert_eq!(spec.url(), "socks5://user:p%40ss@host:1080");
     }
 
     #[test]
@@ -492,7 +485,10 @@ mod tests {
     #[test]
     fn path_makes_the_proxy_invalid() {
         let err = parse_proxy("http://host/path").unwrap_err();
-        assert_eq!(err.0, "proxy 'http://host/path' must look like scheme://host:port");
+        assert_eq!(
+            err.0,
+            "proxy 'http://host/path' must look like scheme://host:port"
+        );
     }
 
     #[test]

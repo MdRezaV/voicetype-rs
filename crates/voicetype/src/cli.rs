@@ -2,9 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::config::{
-    self, ConfigError, DEFAULT_FONT, DEFAULT_FONT_SIZE,
-};
+use crate::config::{self, ConfigError, DEFAULT_FONT, DEFAULT_FONT_SIZE};
 use crate::control::{self, COMMANDS};
 
 /// The commands the client can send to the running daemon.
@@ -66,7 +64,7 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
         "quit" => Ok(Command::Client("quit".into())),
         "profile" => {
             let name = args.next().cloned();
-            for extra in args {
+            if let Some(extra) = args.next() {
                 return Err(format!("unrecognized arguments: {extra}"));
             }
             Ok(Command::Profile(name))
@@ -200,7 +198,11 @@ pub fn main(argv: &[String]) -> i32 {
         }
         Command::NetTest { url, proxy } => net_test(url, proxy),
         Command::Config { action, repair } => config_command(&action, repair),
-        Command::Models { action, name, sha256 } => models_command(&action, name, sha256),
+        Command::Models {
+            action,
+            name,
+            sha256,
+        } => models_command(&action, name, sha256),
         Command::Translate(text) => translate_command(&text),
     }
 }
@@ -232,7 +234,11 @@ fn config_command(action: &str, repair: bool) -> i32 {
     if action == "init" {
         if !repair {
             let (path, created) = config::ensure_default_config(None);
-            println!("{}: {}", if created { "created" } else { "already exists" }, path.display());
+            println!(
+                "{}: {}",
+                if created { "created" } else { "already exists" },
+                path.display()
+            );
             return 0;
         }
         let result = config::repair_config(None);
@@ -293,7 +299,10 @@ fn models_command(action: &str, name: Option<String>, sha256: Option<String>) ->
         }
         Ok(path) => {
             println!("installed: {}", path.display());
-            println!("set in config:  [stt.vosk] model_path = \"{}\"", path.display());
+            println!(
+                "set in config:  [stt.vosk] model_path = \"{}\"",
+                path.display()
+            );
             0
         }
     }

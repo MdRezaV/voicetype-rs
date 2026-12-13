@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use super::base::{CancelToken, SttBackend, STTError, STTResult, StreamSession};
+use super::base::{CancelToken, STTError, STTResult, StreamSession, SttBackend};
 use crate::audio::SAMPLE_RATE;
 
 /// How to install the optional dependency.
@@ -78,11 +78,7 @@ impl SttBackend for VoskBackend {
         Some(Box::new(VoskStream::new()))
     }
 
-    fn transcribe(
-        &self,
-        pcm: &[u8],
-        cancel: Option<&CancelToken>,
-    ) -> Result<STTResult, STTError> {
+    fn transcribe(&self, pcm: &[u8], cancel: Option<&CancelToken>) -> Result<STTResult, STTError> {
         let step = SAMPLE_RATE as usize * 2; // 1 s
         let mut stream = VoskStream::new();
         for index in (0..pcm.len()).step_by(step) {

@@ -490,31 +490,13 @@ pub fn create_capture(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_level_of_silence_is_zero() {
-        assert_eq!(rms_level(&[]), 0.0);
-        assert_eq!(rms_level(&[0, 0, 0, 0]), 0.0);
+impl crate::dispatcher::AudioSource for AudioSourceAdapter {
+    fn start(&self) -> Result<(), String> {
+        self.capture.start().map_err(|e| e.0)
     }
 
-    #[test]
-    fn the_level_of_full_scale_is_just_below_one() {
-        let pcm: Vec<u8> = vec![0xff, 0x7f];
-        assert!((rms_level(&pcm) - 32767.0 / 32768.0).abs() < 1e-12);
-    }
-
-    #[test]
-    fn the_buffer_drops_the_oldest_data() {
-        let buffer = BoundedPcmBuffer::new(4);
-        buffer.push(vec![1, 2]);
-        buffer.push(vec![3, 4]);
-        buffer.push(vec![5, 6]);
-        assert_eq!(buffer.len(), 4);
-        assert_eq!(buffer.get_all(), vec![3, 4, 5, 6]);
-        assert_eq!(buffer.dropped_bytes(), 2);
+    fn stop(&self) -> Vec<u8> {
+        self.capture.stop()
     }
 }
 
@@ -546,12 +528,30 @@ impl AudioSourceAdapter {
     }
 }
 
-impl crate::dispatcher::AudioSource for AudioSourceAdapter {
-    fn start(&self) -> Result<(), String> {
-        self.capture.start().map_err(|e| e.0)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_level_of_silence_is_zero() {
+        assert_eq!(rms_level(&[]), 0.0);
+        assert_eq!(rms_level(&[0, 0, 0, 0]), 0.0);
     }
 
-    fn stop(&self) -> Vec<u8> {
-        self.capture.stop()
+    #[test]
+    fn the_level_of_full_scale_is_just_below_one() {
+        let pcm: Vec<u8> = vec![0xff, 0x7f];
+        assert!((rms_level(&pcm) - 32767.0 / 32768.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_buffer_drops_the_oldest_data() {
+        let buffer = BoundedPcmBuffer::new(4);
+        buffer.push(vec![1, 2]);
+        buffer.push(vec![3, 4]);
+        buffer.push(vec![5, 6]);
+        assert_eq!(buffer.len(), 4);
+        assert_eq!(buffer.get_all(), vec![3, 4, 5, 6]);
+        assert_eq!(buffer.dropped_bytes(), 2);
     }
 }

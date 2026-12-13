@@ -43,11 +43,29 @@ impl ToneSpec {
 /// The three cues: recording started, recording stopped and something failed.
 pub fn sounds() -> Vec<(&'static str, ToneSpec)> {
     vec![
-        ("up", ToneSpec { frequency: 600.0, durations_ms: vec![150], gap_ms: 0 }),
-        ("down", ToneSpec { frequency: 400.0, durations_ms: vec![150], gap_ms: 0 }),
+        (
+            "up",
+            ToneSpec {
+                frequency: 600.0,
+                durations_ms: vec![150],
+                gap_ms: 0,
+            },
+        ),
+        (
+            "down",
+            ToneSpec {
+                frequency: 400.0,
+                durations_ms: vec![150],
+                gap_ms: 0,
+            },
+        ),
         (
             "error",
-            ToneSpec { frequency: 400.0, durations_ms: vec![145, 190], gap_ms: 5 },
+            ToneSpec {
+                frequency: 400.0,
+                durations_ms: vec![145, 190],
+                gap_ms: 5,
+            },
         ),
     ]
 }
@@ -66,7 +84,7 @@ pub fn tone(frequency: f64, duration_ms: f64, sample_rate: u32) -> Vec<i16> {
         }
         let phase = 2.0 * std::f64::consts::PI * frequency * index as f64 / sample_rate as f64;
         let value = phase.sin() * envelope * AMPLITUDE;
-        samples.push((f64::max(-1.0, f64::min(1.0, value)) * 32767.0) as i16);
+        samples.push((value.clamp(-1.0, 1.0) * 32767.0) as i16);
     }
     samples
 }
@@ -77,7 +95,7 @@ pub fn render_wav(spec: &ToneSpec, sample_rate: u32) -> Vec<u8> {
     for (index, duration_ms) in spec.durations_ms.iter().enumerate() {
         if index > 0 {
             let silence = (sample_rate as f64 * spec.gap_ms as f64 / 1000.0) as usize;
-            frames.extend(std::iter::repeat(0i16).take(silence));
+            frames.extend(std::iter::repeat_n(0i16, silence));
         }
         frames.extend(tone(spec.frequency, *duration_ms as f64, sample_rate));
     }
@@ -163,9 +181,7 @@ impl SoundPlayer {
     }
 
     fn find_player(&self) -> Option<String> {
-        PLAYERS
-            .iter()
-            .find_map(|name| crate::injector::which(name))
+        PLAYERS.iter().find_map(|name| crate::injector::which(name))
     }
 
     fn cue_file(&self, name: &str, spec: &ToneSpec) -> Option<PathBuf> {
@@ -197,13 +213,21 @@ mod tests {
 
     #[test]
     fn the_cue_length_is_the_sum_of_its_tones() {
-        let spec = ToneSpec { frequency: 400.0, durations_ms: vec![145, 190], gap_ms: 5 };
+        let spec = ToneSpec {
+            frequency: 400.0,
+            durations_ms: vec![145, 190],
+            gap_ms: 5,
+        };
         assert_eq!(spec.duration_ms(), 145 + 190 + 5);
     }
 
     #[test]
     fn the_wav_header_is_well_formed() {
-        let spec = ToneSpec { frequency: 600.0, durations_ms: vec![10], gap_ms: 0 };
+        let spec = ToneSpec {
+            frequency: 600.0,
+            durations_ms: vec![10],
+            gap_ms: 0,
+        };
         let bytes = render_wav(&spec, SAMPLE_RATE);
         assert_eq!(&bytes[0..4], b"RIFF");
         assert_eq!(&bytes[8..12], b"WAVE");

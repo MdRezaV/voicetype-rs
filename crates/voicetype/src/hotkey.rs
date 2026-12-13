@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-
 /// The modifier names and the keys they stand for.
 pub const MODIFIERS: [(&str, [&str; 2]); 6] = [
     ("super", ["KEY_LEFTMETA", "KEY_RIGHTMETA"]),
@@ -49,7 +48,9 @@ pub struct Combo {
 impl Combo {
     /// True when every group is satisfied by the held keys.
     pub fn satisfied_by(&self, held: &BTreeSet<String>) -> bool {
-        self.groups.iter().all(|g| g.iter().any(|k| held.contains(k)))
+        self.groups
+            .iter()
+            .all(|g| g.iter().any(|k| held.contains(k)))
     }
 }
 
@@ -181,10 +182,8 @@ impl EvdevHotkeyListener {
                     handler.on_toggle();
                 }
             }
-            Some("release") => {
-                if self.mode == "hold" {
-                    handler.on_stop();
-                }
+            Some("release") if self.mode == "hold" => {
+                handler.on_stop();
             }
             _ => {}
         }
@@ -222,10 +221,8 @@ impl EvdevHotkeyListener {
                                     handler.on_toggle();
                                 }
                             }
-                            Some("release") => {
-                                if mode == "hold" {
-                                    handler.on_stop();
-                                }
+                            Some("release") if mode == "hold" => {
+                                handler.on_stop();
                             }
                             _ => {}
                         }
@@ -246,6 +243,8 @@ impl EvdevHotkeyListener {
 }
 
 /// The `evdev` part: reading the keyboard devices.
+pub mod key_codes;
+
 pub mod evdev {
     use std::fs::File;
     use std::io::Read;
@@ -300,7 +299,10 @@ pub mod evdev {
         let entries = std::fs::read_dir("/dev/input")?;
         for entry in entries.flatten() {
             let path = entry.path();
-            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
             if !name.starts_with("event") {
                 continue;
             }
@@ -312,74 +314,35 @@ pub mod evdev {
     }
 
     /// The name of a key code (`KEY_A`, `KEY_LEFTCTRL`, …).
+    ///
+    /// The names come from the kernel's own table, the one `evdev` uses, so
+    /// a hotkey fires on the same keys as it does in the Python original.
     pub fn key_name(code: u16) -> Option<&'static str> {
-        Some(match code {
-            1 => "KEY_ESC",
-            2..=11 => "KEY_1",
-            12..=13 => "KEY_2",
-            14..=15 => "KEY_3",
-            16..=17 => "KEY_4",
-            18..=19 => "KEY_5",
-            20..=21 => "KEY_6",
-            22..=23 => "KEY_7",
-            24..=25 => "KEY_8",
-            26..=27 => "KEY_9",
-            28 => "KEY_0",
-            29 => "KEY_LEFTCTRL",
-            30 => "KEY_LEFTSHIFT",
-            31 => "KEY_LEFTALT",
-            32 => "KEY_LEFTMETA",
-            33 => "KEY_RIGHTCTRL",
-            34 => "KEY_RIGHTSHIFT",
-            35 => "KEY_RIGHTALT",
-            36 => "KEY_RIGHTMETA",
-            37 => "KEY_TAB",
-            38 => "KEY_ENTER",
-            39 => "KEY_RIGHTCTRL2",
-            42 => "KEY_LEFTSHIFT2",
-            43 => "KEY_COMMA",
-            44 => "KEY_DOT",
-            45 => "KEY_SLASH",
-            46 => "KEY_CAPSLOCK",
-            57 => "KEY_SPACE",
-            97 => "KEY_RIGHTCTRL3",
-            100 => "KEY_RIGHTALT2",
-            125 => "KEY_LEFTMETA2",
-            126 => "KEY_RIGHTMETA2",
-            30..=47 => "KEY_A",
-            48..=57 => "KEY_B",
-            58..=63 => "KEY_C",
-            64..=75 => "KEY_D",
-            76..=83 => "KEY_E",
-            84..=91 => "KEY_F",
-            92..=95 => "KEY_G",
-            96..=99 => "KEY_H",
-            100..=103 => "KEY_I",
-            104..=111 => "KEY_J",
-            112..=119 => "KEY_K",
-            120..=123 => "KEY_L",
-            124..=131 => "KEY_M",
-            132..=139 => "KEY_N",
-            140..=147 => "KEY_O",
-            148..=151 => "KEY_P",
-            152..=159 => "KEY_Q",
-            160..=167 => "KEY_R",
-            168..=175 => "KEY_S",
-            176..=183 => "KEY_T",
-            184..=187 => "KEY_U",
-            188..=191 => "KEY_V",
-            192..=195 => "KEY_W",
-            196..=199 => "KEY_X",
-            200..=203 => "KEY_Y",
-            204..=207 => "KEY_Z",
-            _ => return None,
-        })
+        super::key_codes::KEY_NAMES
+            .iter()
+            .find(|(value, _)| *value == code)
+            .map(|(_, name)| *name)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_key_codes_carry_the_kernel_names() {
+        // The table is the one of the kernel, so a hotkey fires on the same
+        // keys as it does in the Python original.
+        assert_eq!(evdev::key_name(1), Some("KEY_ESC"));
+        assert_eq!(evdev::key_name(30), Some("KEY_A"));
+        assert_eq!(evdev::key_name(29), Some("KEY_LEFTCTRL"));
+        assert_eq!(evdev::key_name(42), Some("KEY_LEFTSHIFT"));
+        assert_eq!(evdev::key_name(56), Some("KEY_LEFTALT"));
+        assert_eq!(evdev::key_name(97), Some("KEY_RIGHTCTRL"));
+        assert_eq!(evdev::key_name(125), Some("KEY_LEFTMETA"));
+        assert_eq!(evdev::key_name(57), Some("KEY_SPACE"));
+        assert_eq!(evdev::key_name(999), None);
+    }
 
     #[test]
     fn a_combo_is_parsed() {

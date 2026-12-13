@@ -4,8 +4,6 @@
 //! **fixed size** — it does not follow the text it holds — and the text lives
 //! in a fixed box inside it that rolls through the text.
 
-use std::time::Instant;
-
 use super::animations::AutoGain;
 use super::easing::{clamp, ease_in_out, mix_rgba, progress};
 use super::theme::Palette;
@@ -58,11 +56,7 @@ pub fn hud_color(palette: &Palette, state: HudState) -> [f64; 4] {
 
 /// The card's inner surface: the card's own colour, pushed towards black.
 pub fn inner_surface(palette: &Palette) -> [f64; 4] {
-    mix_rgba(
-        palette.background.as_array(),
-        [0.0, 0.0, 0.0, 1.0],
-        0.32,
-    )
+    mix_rgba(palette.background.as_array(), [0.0, 0.0, 0.0, 1.0], 0.32)
 }
 
 /// The point sizes of the card's three texts: `(primary, status, secondary)`.
@@ -277,7 +271,7 @@ impl TextTicker {
 
     /// The ticker with the system clock.
     pub fn new(metrics: HudMetrics) -> TextTicker {
-        TextTicker::with_clock(metrics, || Instant::now().elapsed().as_secs_f64())
+        TextTicker::with_clock(metrics, crate::clock::monotonic)
     }
 
     /// The ticker with an injected clock.
@@ -404,7 +398,7 @@ pub struct Crossfade {
 impl Crossfade {
     /// The crossfade with the system clock.
     pub fn new(duration: f64) -> Crossfade {
-        Crossfade::with_clock(duration, || Instant::now().elapsed().as_secs_f64())
+        Crossfade::with_clock(duration, crate::clock::monotonic)
     }
 
     /// The crossfade with an injected clock.
@@ -466,7 +460,7 @@ pub struct ColorTween {
 impl ColorTween {
     /// The tween with the system clock.
     pub fn new(duration: f64) -> ColorTween {
-        ColorTween::with_clock(duration, || Instant::now().elapsed().as_secs_f64())
+        ColorTween::with_clock(duration, crate::clock::monotonic)
     }
 
     /// The tween with an injected clock.
@@ -562,7 +556,7 @@ impl Waveform {
 
     /// The waveform with the system clock.
     pub fn new(metrics: HudMetrics) -> Waveform {
-        Waveform::with_clock(metrics, || Instant::now().elapsed().as_secs_f64())
+        Waveform::with_clock(metrics, crate::clock::monotonic)
     }
 
     /// The waveform with an injected clock.
@@ -593,10 +587,10 @@ impl Waveform {
     /// Advance the waveform by one frame.
     pub fn update(&mut self, state: HudState, level: f64, history: &[f64], dt: Option<f64>) {
         let dt = match dt {
-            Some(dt) => f64::min(0.1, f64::max(0.0, dt)),
+            Some(dt) => dt.clamp(0.0, 0.1),
             None => {
                 let now = (self.clock)();
-                let dt = f64::min(0.1, f64::max(0.0, now - self.last));
+                let dt = (now - self.last).clamp(0.0, 0.1);
                 self.last = now;
                 dt
             }
@@ -617,13 +611,13 @@ impl Waveform {
         }
         let rise = 1.0 - (-dt * Self::RISE).exp();
         let fall = 1.0 - (-dt * Self::FALL).exp();
-        for index in 0..target.len() {
-            let blend = if target[index] > self.heights[index] {
+        for (index, value) in target.iter().enumerate() {
+            let blend = if *value > self.heights[index] {
                 rise
             } else {
                 fall
             };
-            self.heights[index] += (target[index] - self.heights[index]) * blend;
+            self.heights[index] += (*value - self.heights[index]) * blend;
         }
     }
 
@@ -646,7 +640,8 @@ impl Waveform {
         bars.iter()
             .enumerate()
             .map(|(index, value)| {
-                let weight = 0.6 + 0.4 * index as f64 / f64::max(1.0, count.saturating_sub(1) as f64);
+                let weight =
+                    0.6 + 0.4 * index as f64 / f64::max(1.0, count.saturating_sub(1) as f64);
                 f64::max(*value, floor * weight)
             })
             .collect()
