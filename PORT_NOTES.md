@@ -128,25 +128,20 @@ deliberate decision, not an accident.
    by Pango in both, and the hinting of the font is what it is.  The two
    cards are the same to the eye; they are not the same bytes.
 
-4. **The card never fades.**  The original fades the card in and out
-   (`FadeEnvelope`); the port draws the card and takes it away.  The
-   envelopes themselves are ported and covered by the harness — only the
-   fade of the whole surface is missing.
-
-5. **`doctor` checks fewer things.**  The original checks the Python
+4. **`doctor` checks fewer things.**  The original checks the Python
    version, the `evdev` package and the `googletrans` package; the port
    checks the parts that exist in a Rust program.  The installation hints
    name the cargo features instead of the `pip` commands.
 
-6. **The install hints are different.**  "pip install googletrans" became
+5. **The install hints are different.**  "pip install googletrans" became
    "enable the `translate` feature"; the message keeps the same shape.
 
-7. **The key codes come from the kernel's table.**  The original reads the
+6. **The key codes come from the kernel's table.**  The original reads the
    names from `evdev`; the port reads `/dev/input` itself and uses
    `linux/input-event-codes.h` (`tools/gen_key_codes.py`), which is the
    table `evdev` uses.  The names are the same.
 
-8. **The hotkey needs no `evdev`.**  The port reads the input devices
+7. **The hotkey needs no `evdev`.**  The port reads the input devices
    itself, so the "pip install evdev" hint is gone.
 
 ## The parts that are generated

@@ -17,6 +17,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::config::OverlayConfig;
 use crate::overlay::logic;
+use crate::ui::animations::FadeEnvelope;
 use crate::ui::hud::{
     self, HudContent, HudFrame, HudMeasures, HudMetrics, HudState, TextTicker, Waveform,
 };
@@ -415,6 +416,10 @@ struct GtkState {
     frame: HudFrame,
     /// The texts the ticker already knows about.
     shown: (String, String),
+    /// The show/hide fade of the whole card.
+    fade: FadeEnvelope,
+    /// Whether the card was on screen at the last tick.
+    on_screen: bool,
     line_height: f64,
     last: Instant,
     window: gtk4::Window,
@@ -522,6 +527,8 @@ fn run_gtk_loop(
             wave: (0.0, 0.0, 0.0, 0.0),
         },
         shown: (String::new(), String::new()),
+        fade: FadeEnvelope::new(shared.cfg.fade_ms),
+        on_screen: false,
         line_height,
         last: Instant::now(),
         window: window.clone(),
@@ -636,6 +643,12 @@ fn tick(state: &Arc<Mutex<GtkState>>) {
     // mapped again by every compositor, so the card would never come back.
     // Its contents decide whether there is anything to see.
     let visible = guard.shared.visible.load(Ordering::SeqCst);
+    if visible != guard.on_screen {
+        guard.on_screen = visible;
+        // The card fades in and out; the envelope carries the movement.
+        guard.fade.set_target(if visible { 1.0 } else { 0.0 });
+    }
+    guard.fade.tick(crate::clock::monotonic());
     if visible {
         if let Some(child) = guard.window.child() {
             if let Some(area) = child.downcast_ref::<gtk4::DrawingArea>() {
@@ -663,7 +676,8 @@ fn draw(state: &Arc<Mutex<GtkState>>, cr: &cairo::Context, width: f64, height: f
     let content = shared.content();
     let palette = shared.palette;
     let metrics = guard.metrics;
-    if !shared.visible.load(Ordering::SeqCst) {
+    let alpha = guard.fade.value();
+    if alpha <= 0.01 {
         return;
     }
 
@@ -751,6 +765,9 @@ fn draw(state: &Arc<Mutex<GtkState>>, cr: &cairo::Context, width: f64, height: f
         );
     }
     let _ = (width, height);
+
+    cr.pop_group_to_source().ok();
+    cr.paint_with_alpha(alpha).ok();
 }
 
 /// Draw the card's text box: the text that rolls through it.
