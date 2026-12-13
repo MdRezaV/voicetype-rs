@@ -16,6 +16,8 @@ pub struct Options {
     pub whisper_model: String,
     pub whisper_device: String,
     pub google_cloud_keyfile: String,
+    /// The language of the ChatGPT backend; empty means the general one.
+    pub chatgpt_language: String,
 }
 
 impl Default for Options {
@@ -27,6 +29,7 @@ impl Default for Options {
             whisper_model: "small".into(),
             whisper_device: "cpu".into(),
             google_cloud_keyfile: String::new(),
+            chatgpt_language: String::new(),
         }
     }
 }
@@ -41,6 +44,7 @@ impl Options {
             whisper_model: stt.whisper.model.clone(),
             whisper_device: stt.whisper.device.clone(),
             google_cloud_keyfile: stt.google_cloud.keyfile.clone(),
+            chatgpt_language: stt.chatgpt.language.clone(),
         }
     }
 }
@@ -58,6 +62,7 @@ fn registry() -> &'static Mutex<BTreeMap<String, Factory>> {
     REGISTRY.get_or_init(|| {
         let mut map: BTreeMap<String, Factory> = BTreeMap::new();
         map.insert("google_free".to_string(), _google_free as Factory);
+        map.insert("chatgpt".to_string(), _chatgpt as Factory);
         map.insert("google_cloud".to_string(), _google_cloud as Factory);
         map.insert("vosk".to_string(), _vosk as Factory);
         map.insert("whisper".to_string(), _whisper as Factory);
@@ -114,6 +119,19 @@ fn _google_free(o: &Options) -> Result<Arc<dyn SttBackend>, STTError> {
     )))
 }
 
+fn _chatgpt(o: &Options) -> Result<Arc<dyn SttBackend>, STTError> {
+    // The language of the ChatGPT section wins; the general one is the
+    // fallback.
+    let language = if o.chatgpt_language.trim().is_empty() {
+        o.language.clone()
+    } else {
+        o.chatgpt_language.clone()
+    };
+    Ok(Arc::new(super::chatgpt::ChatGptBackend::new(
+        &language, o.timeout,
+    )))
+}
+
 fn _google_cloud(o: &Options) -> Result<Arc<dyn SttBackend>, STTError> {
     Ok(Arc::new(super::google_cloud::GoogleCloudBackend::new(
         &o.google_cloud_keyfile,
@@ -138,6 +156,7 @@ fn _whisper(o: &Options) -> Result<Arc<dyn SttBackend>, STTError> {
 /// Register the built-in providers.
 pub fn register_builtins() {
     register("google_free", _google_free);
+    register("chatgpt", _chatgpt);
     register("google_cloud", _google_cloud);
     register("vosk", _vosk);
     register("whisper", _whisper);

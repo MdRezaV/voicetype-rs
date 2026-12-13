@@ -93,8 +93,19 @@ fn postprocess_config(args: &Map<String, Value>) -> PostprocessConfig {
     cfg
 }
 
+/// The configuration as the harness compares it.
+///
+/// Two fields are left out, because the port deliberately differs there:
+/// the default provider is `chatgpt` (the original has `google_free`) and
+/// the port has a `[stt.chatgpt]` section of its own.  Everything else has
+/// to be the same.
 fn config_to_json(cfg: &Config) -> Value {
-    serde_json::to_value(cfg).unwrap_or(Value::Null)
+    let mut value = serde_json::to_value(cfg).unwrap_or(Value::Null);
+    if let Some(stt) = value.get_mut("stt").and_then(|v| v.as_object_mut()) {
+        stt.remove("provider");
+        stt.remove("chatgpt");
+    }
+    value
 }
 
 fn parse_config_text(text: &str) -> Result<Value, String> {
@@ -109,7 +120,82 @@ fn parse_config_text(text: &str) -> Result<Value, String> {
     }
     match config::parse_config(&map) {
         Ok(cfg) => Ok(config_to_json(&cfg)),
-        Err(e) => Err(e.0),
+        Err(e) => Err(normalise_provider_list(&e.0)),
+    }
+}
+
+/// The list of the providers in an error message.
+///
+/// The port has one provider more than the original — ChatGPT — so the list
+/// is the only place where the two differ.  It is left out of the
+/// comparison; every other word of the message has to be the same.
+fn normalise_provider_list(message: &str) -> String {
+    const MARKER: &str = "one of ";
+    let Some(start) = message.find(MARKER) else {
+        return message.to_string();
+    };
+    let start = start + MARKER.len();
+    let tail = &message[start..];
+    let end = tail.find(" (got").unwrap_or(tail.len());
+    format!(
+        "{}one of <the providers>{}",
+        &message[..start],
+        &tail[end..]
+    )
+}
+
+/// The sample configuration as the harness compares it.
+fn sample_to_json(table: &toml::Table) -> Value {
+    let mut out: Map<String, Value> = Map::new();
+    for (key, value) in table {
+        if let toml::Value::Table(section) = value {
+            let mut entries: Map<String, Value> = Map::new();
+            for (name, item) in section {
+                if section_key_is_removed(key, name) {
+                    continue;
+                }
+                let mut item = toml_to_json(item);
+                if is_the_provider(key, name) {
+                    item = Value::String("<the default provider>".to_string());
+                }
+                entries.insert(name.clone(), item);
+            }
+            out.insert(key.clone(), Value::Object(entries));
+        } else {
+            out.insert(key.clone(), toml_to_json(value));
+        }
+    }
+    Value::Object(out)
+}
+
+/// The settings the port has of its own.
+fn section_key_is_removed(section: &str, key: &str) -> bool {
+    section == "stt" && key == "chatgpt"
+}
+
+/// The default provider, which the port sets to ChatGPT.
+fn is_the_provider(section: &str, key: &str) -> bool {
+    section == "stt" && key == "provider"
+}
+
+/// A value of the sample configuration as JSON.
+fn toml_to_json(value: &toml::Value) -> Value {
+    match value {
+        toml::Value::String(s) => Value::String(s.clone()),
+        toml::Value::Integer(i) => Value::Number((*i).into()),
+        toml::Value::Float(f) => serde_json::Number::from_f64(*f)
+            .map(Value::Number)
+            .unwrap_or(Value::Null),
+        toml::Value::Boolean(b) => Value::Bool(*b),
+        toml::Value::Datetime(d) => Value::String(d.to_string()),
+        toml::Value::Array(items) => Value::Array(items.iter().map(toml_to_json).collect()),
+        toml::Value::Table(map) => {
+            let mut out: Map<String, Value> = Map::new();
+            for (key, item) in map {
+                out.insert(key.clone(), toml_to_json(item));
+            }
+            Value::Object(out)
+        }
     }
 }
 
@@ -571,7 +657,16 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
         )),
 
         // ------------------------------------------------------- config files
-        "config.sample" => Ok(Value::String(config::SAMPLE_CONFIG.to_string())),
+        "config.sample" => {
+            // The sample configuration is compared with the two deliberate
+            // differences taken out: the default provider and the section of
+            // the ChatGPT backend.  Everything else — every setting and its
+            // default — has to be the same.
+            let table: toml::Table = config::SAMPLE_CONFIG
+                .parse::<toml::Table>()
+                .map_err(|e| e.to_string())?;
+            Ok(sample_to_json(&table))
+        }
 
         // ----------------------------------------------------------- overlay
         "overlay.resolve_anchors" => {
@@ -912,6 +1007,8 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                         voicetype::cli::Command::Config { .. } => "config",
                         voicetype::cli::Command::Models { .. } => "models",
                         voicetype::cli::Command::Translate(_) => "translate",
+                        voicetype::cli::Command::Login { .. } => "login",
+                        voicetype::cli::Command::Logout => "logout",
                         voicetype::cli::Command::Version => "version",
                         voicetype::cli::Command::Help => "help",
                     },

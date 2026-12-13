@@ -228,6 +228,24 @@ pub fn run_checks() -> Vec<Check> {
         out.push(Check::new("capture backend", true, "alsa (direct)"));
     }
 
+    // the sign-in of ChatGPT: the default provider needs it
+    match crate::stt::session::load_session() {
+        Ok(credentials) => out.push(Check::new(
+            "ChatGPT sign-in",
+            !credentials.expired(),
+            if credentials.expired() {
+                "the session has expired — run `voicetype login`"
+            } else {
+                "the account is signed in"
+            },
+        )),
+        Err(_) => out.push(Check::new(
+            "ChatGPT sign-in",
+            false,
+            "run `voicetype login`",
+        )),
+    }
+
     // offline engines
     out.push(Check::optional(
         "vosk model installed",

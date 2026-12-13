@@ -131,11 +131,40 @@ def run(op: str, args: dict):
     if op == "config.parse":
         import tomllib
 
+        def normalise_provider_list(message):
+            """The list of the providers in an error message.
+
+            The port has one provider more than the original — ChatGPT — so
+            the list is the only place where the two differ.  It is left out
+            of the comparison; every other word of the message has to be the
+            same.
+            """
+            marker = "one of "
+            if marker not in message:
+                return message
+            start = message.index(marker) + len(marker)
+            tail = message[start:]
+            end = tail.find(" (got")
+            if end < 0:
+                end = len(tail)
+            return message[:start] + "one of <the providers>" + tail[end:]
+
+
         data = tomllib.loads(args.get("toml", ""))
         import dataclasses
 
-        cfg = parse_config(data)
-        return dataclasses.asdict(cfg)
+        try:
+            cfg = parse_config(data)
+        except Exception as e:  # noqa: BLE001 - the message is compared
+            raise ValueError(normalise_provider_list(str(e)))
+        value = dataclasses.asdict(cfg)
+        # Two fields are left out, because the port deliberately differs
+        # there: the default provider is "chatgpt" (the original has
+        # "google_free") and the port has a "[stt.chatgpt]" section of its
+        # own.  Everything else has to be the same.
+        value["stt"].pop("provider", None)
+        value["stt"].pop("chatgpt", None)
+        return value
 
     if op == "injector.sanitize":
         return injector.sanitize(args.get("text", ""), bool(args.get("strip", False)))
@@ -337,9 +366,22 @@ def run(op: str, args: dict):
         return [dataclasses.asdict(info) for info in MODELS.values()]
 
     if op == "config.sample":
+        import tomllib
+
         from voicetype.config import SAMPLE_CONFIG
 
-        return SAMPLE_CONFIG
+        # The sample configuration is compared with the two deliberate
+        # differences taken out: the default provider and the section of the
+        # ChatGPT backend.  Everything else — every setting and its default —
+        # has to be the same.
+        data = tomllib.loads(SAMPLE_CONFIG)
+        for section, entries in data.items():
+            if not isinstance(entries, dict):
+                continue
+            entries.pop("chatgpt", None)
+            if "provider" in entries:
+                entries["provider"] = "<the default provider>"
+        return data
 
     if op == "overlay.resolve_anchors":
         from voicetype.overlay import resolve_anchors

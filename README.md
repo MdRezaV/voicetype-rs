@@ -33,6 +33,43 @@ sudo apt install libgtk-4-dev libgtk4-layer-shell-dev libpango1.0-dev libcairo2-
 The other backends need no libraries: the microphone is captured through
 `pw-cat`, the text is injected with `wl-copy`, `wtype` or `ydotool`.
 
+## ChatGPT
+
+The default speech-to-text backend is **ChatGPT**: the audio goes to the
+same endpoint the ChatGPT desktop app uses, and the session is the user's
+own sign-in — no API key, no account of your own.
+
+```sh
+voicetype login        # sign in with ChatGPT
+voicetype logout       # sign out
+```
+
+There are three ways in, and `voicetype login` takes the first one that
+works:
+
+1. **the session is already there.**  The Codex CLI keeps the ChatGPT
+   session in `~/.codex/auth.json`; VoiceType uses it as it is and copies
+   it into its own configuration directory.  Nothing to do.
+2. **the Codex CLI is installed** (`npm install -g @openai/codex`).
+   `voicetype login` starts it, opens the page of the sign-in in the
+   browser and waits for it.
+3. **no Codex CLI.**  Copy a request of the browser and hand it over:
+
+   ```sh
+   voicetype login --curl ~/curl
+   ```
+
+   Open `chatgpt.com` in the browser, open the developer tools, pick any
+   request of `https://chatgpt.com/backend-api`, copy it as cURL and save
+   it in a file.  The token, the account and the cookies are taken from it.
+
+The session is renewed by itself as long as the Codex CLI is installed.
+
+> The endpoint is private and undocumented: it belongs to the ChatGPT
+> desktop app, it can change, and it is not the platform API.  The
+> `google_free`, `google_cloud`, `vosk` and `whisper` providers are all
+> still there.
+
 ## Running
 
 ```sh

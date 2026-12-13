@@ -34,13 +34,20 @@ pub enum Command {
         name: Option<String>,
         sha256: Option<String>,
     },
+    /// Sign in with ChatGPT.
+    Login {
+        /// A cURL copied from the browser, used instead of the Codex CLI.
+        curl: Option<String>,
+    },
+    /// Sign out of ChatGPT.
+    Logout,
     Translate(String),
     Version,
     Help,
 }
 
 /// The usage text of the original.
-pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate} ...";
+pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate,login,logout} ...";
 
 /// The help text of the original.
 pub const HELP: &str = "Voice-to-text overlay daemon (Persian-first)";
@@ -70,6 +77,23 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
             Ok(Command::Profile(name))
         }
         "doctor" => Ok(Command::Doctor),
+        "login" => {
+            let mut curl = None;
+            let rest: Vec<&String> = args.collect();
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "--curl" => {
+                        index += 1;
+                        curl = rest.get(index).map(|s| s.to_string());
+                    }
+                    other => return Err(format!("unrecognized arguments: {other}")),
+                }
+                index += 1;
+            }
+            Ok(Command::Login { curl })
+        }
+        "logout" => Ok(Command::Logout),
         "net-test" => {
             let mut url = None;
             let mut proxy = None;
@@ -191,6 +215,8 @@ pub fn main(argv: &[String]) -> i32 {
             };
             client(&cmd)
         }
+        Command::Login { curl } => login(curl.as_deref()),
+        Command::Logout => logout(),
         Command::Doctor => {
             let (text, code) = crate::doctor::report(&crate::doctor::run_checks());
             println!("{text}");
@@ -306,6 +332,112 @@ fn models_command(action: &str, name: Option<String>, sha256: Option<String>) ->
             0
         }
     }
+}
+
+/// `voicetype login` — sign in with ChatGPT.
+///
+/// Three ways in, in the order of how easy they are:
+///
+/// 1. the Codex CLI is signed in already: nothing to do;
+/// 2. the Codex CLI is installed: it opens the page of the sign-in and the
+///    session is written where VoiceType picks it up;
+/// 3. no Codex CLI: a cURL copied from the browser carries the session.
+fn login(curl: Option<&str>) -> i32 {
+    use crate::stt::session;
+
+    if let Some(path) = curl {
+        let data = match std::fs::read_to_string(path) {
+            Ok(data) => data,
+            Err(e) => {
+                eprintln!("voicetype: the file could not be read: {e}");
+                return 2;
+            }
+        };
+        let credentials = match session::decode_curl(&data) {
+            Ok(credentials) => credentials,
+            Err(e) => {
+                eprintln!("voicetype: {e}");
+                return 2;
+            }
+        };
+        if let Err(e) = session::save_session(&credentials) {
+            eprintln!("voicetype: {e}");
+            return 2;
+        }
+        println!(
+            "signed in with ChatGPT — the session is in {}",
+            session::session_file().display()
+        );
+        return 0;
+    }
+
+    // The session of the Codex CLI is used as it is: it is the sign-in the
+    // user already has.
+    match session::load_session() {
+        Ok(credentials) if !credentials.expired() => {
+            println!(
+                "signed in with ChatGPT — the account {} is ready",
+                short_account(&credentials.account_id)
+            );
+            return 0;
+        }
+        Ok(_) => {
+            println!("the ChatGPT session has expired — signing in again");
+        }
+        Err(e) => {
+            println!("{e}");
+        }
+    }
+
+    match crate::stt::codex::sign_in(|url| {
+        println!("open this address to sign in: {url}");
+        open_in_browser(url);
+    }) {
+        Ok(credentials) => {
+            println!(
+                "signed in with ChatGPT — the account {} is ready",
+                short_account(&credentials.account_id)
+            );
+            0
+        }
+        Err(e) => {
+            eprintln!("voicetype: {e}");
+            2
+        }
+    }
+}
+
+/// `voicetype logout` — remove the session of ChatGPT.
+fn logout() -> i32 {
+    use crate::stt::session;
+    let removed = session::clear_session();
+    if removed {
+        println!("signed out of ChatGPT");
+    } else {
+        println!("there was no ChatGPT session of VoiceType");
+    }
+    let codex = session::codex_auth_file();
+    if codex.exists() {
+        println!(
+            "the session of the Codex CLI ({}) is left alone — `codex logout` removes it",
+            codex.display()
+        );
+    }
+    0
+}
+
+/// The first part of an account id, the way a person reads it.
+fn short_account(account: &str) -> String {
+    account.chars().take(8).collect()
+}
+
+/// Open an address in the browser of the desktop.
+fn open_in_browser(url: &str) {
+    let _ = std::process::Command::new("xdg-open")
+        .arg(url)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
 }
 
 /// `voicetype net-test`.

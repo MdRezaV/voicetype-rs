@@ -125,44 +125,73 @@ The one failure is `test_build_translator_falls_back_to_googletrans`: the
 These are the places where the port is not the original.  Each one is a
 deliberate decision, not an accident.
 
-1. **The native speech-to-text backends are not linked.**  Vosk and Whisper
+1. **ChatGPT is the default provider, and there is a sign-in.**  The
+   original starts with `google_free`; the port starts with `chatgpt` — the
+   user's own ChatGPT sign-in, no API key.  The port has two commands the
+   original does not have: `voicetype login` and `voicetype logout`, and a
+   `[stt.chatgpt]` section in the configuration.
+
+   The transcription goes to the same endpoint the ChatGPT desktop app
+   uses (`https://chatgpt.com/backend-api/transcribe`), the way the two
+   projects this was built from do it
+   ([gpt-voice](https://github.com/entropyconquers/gpt-voice) and
+   [gpt-transcription](https://github.com/SergeyStepanenko/gpt-transcription)):
+   the audio is sent as a WAV file with the bearer token of the session and
+   the id of the account.
+
+   The session comes from the Codex CLI (`~/.codex/auth.json`) or from a
+   cURL copied out of the browser; the port keeps its own copy in
+   `~/.config/voicetype/chatgpt.json` (mode 0600) and never touches the
+   file of the CLI.
+
+   The endpoint is private and undocumented: it can change, and it is not
+   the platform API.  The `google_free`, `google_cloud`, `vosk` and
+   `whisper` providers are all still there.
+
+   The differential harness leaves exactly two fields of the configuration
+   out of the comparison — the default provider and the new section — and
+   says so in the code that does it (`config_to_json` in the harness and
+   the same in the oracle).  Everything else about the configuration is
+   still compared.
+
+2. **The native speech-to-text backends are not linked.**  Vosk and Whisper
    need `libvosk` and `whisper.cpp`; neither is available here and there is
    no crate that would bring them along without them.  The two backends
    answer `STTError::Unavailable` with the name of the cargo feature that
    would turn them on.  The Google backends — the ones this machine uses —
    are complete.
 
-2. **Only the Google translation service is implemented.**  Bing, Yandex and
+3. **Only the Google translation service is implemented.**  Bing, Yandex and
    Alibaba need their own web endpoints; the port answers "not available in
    the Rust port" for them.  The *chain* is the same: the services are tried
    in the configured order and the next one takes over when one fails.
 
-3. **The drawing is not pixel-identical.**  The card is painted with the same
+4. **The drawing is not pixel-identical.**  The card is painted with the same
    geometry, the same palette and the same fonts, but the text is laid out
    by Pango in both, and the hinting of the font is what it is.  The two
    cards are the same to the eye; they are not the same bytes.
 
-4. **The words of the live preview do fade in the port.**  The original
+5. **The words of the live preview do fade in the port.**  The original
    tries to fade them — `Pango.attr_foreground_new(rgba)` — but that call
    raises a `TypeError` (the function wants three arguments, not a
    `Gdk.RGBA`), and the original swallows it, so every word of the live
    preview appears at once.  The port fades the words, the way the original
    meant to.
 
-5. **`doctor` checks fewer things.**  The original checks the Python
+6. **`doctor` checks fewer things.**  The original checks the Python
    version, the `evdev` package and the `googletrans` package; the port
    checks the parts that exist in a Rust program.  The installation hints
    name the cargo features instead of the `pip` commands.
 
-6. **The install hints are different.**  "pip install googletrans" became
+7. **The install hints are different.**  "pip install googletrans" became
    "enable the `translate` feature"; the message keeps the same shape.
 
-7. **The key codes come from the kernel's table.**  The original reads the
+8. **The key codes come from the kernel's table.**  The original reads the
    names from `evdev`; the port reads `/dev/input` itself and uses
    `linux/input-event-codes.h` (`tools/gen_key_codes.py`), which is the
    table `evdev` uses.  The names are the same.
 
-8. **The hotkey needs no `evdev`.**  The port reads the input devices
+9. **The hotkey needs no `evdev`.**  The port reads the input devices
    itself, so the "pip install evdev" hint is gone.
 
 ## The parts that are generated

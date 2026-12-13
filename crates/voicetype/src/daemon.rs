@@ -215,6 +215,12 @@ impl Daemon {
                  Use provider = \"vosk\" or \"whisper\" for fully offline operation.",
             );
         }
+        if cfg.stt.provider == "chatgpt" {
+            get_logger("daemon").warning(
+                "privacy: provider 'chatgpt' sends your audio to ChatGPT. \
+                 Use provider = \"vosk\" or \"whisper\" for fully offline operation.",
+            );
+        }
         if let Err(e) = self.control.start() {
             get_logger("daemon").error(&format!("cannot start the control socket: {e}"));
             return 1;

@@ -31,6 +31,14 @@ fn fail(path: &str, msg: &str) -> ConfigError {
     ConfigError(format!("config: '{path}' {msg}"))
 }
 
+/// The directory the configuration lives in (`$XDG_CONFIG_HOME/voicetype`).
+pub fn config_dir() -> PathBuf {
+    default_config_path()
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
 /// The default configuration file (`$XDG_CONFIG_HOME/voicetype/config.toml`).
 pub fn default_config_path() -> PathBuf {
     if let Ok(env) = std::env::var(ENV_CONFIG) {
@@ -166,12 +174,13 @@ pub struct SttConfig {
     pub vosk: VoskConfig,
     pub whisper: WhisperConfig,
     pub google_cloud: GoogleCloudConfig,
+    pub chatgpt: ChatGptConfig,
 }
 
 impl Default for SttConfig {
     fn default() -> Self {
         Self {
-            provider: "google_free".into(),
+            provider: "chatgpt".into(),
             language: "fa-IR".into(),
             silence_threshold_seconds: 3.0,
             timeout_seconds: 60.0,
@@ -184,8 +193,16 @@ impl Default for SttConfig {
             vosk: VoskConfig::default(),
             whisper: WhisperConfig::default(),
             google_cloud: GoogleCloudConfig::default(),
+            chatgpt: ChatGptConfig::default(),
         }
     }
+}
+
+/// The settings of the ChatGPT backend.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ChatGptConfig {
+    /// The language of the speech; empty lets the service decide.
+    pub language: String,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -366,7 +383,7 @@ pub struct Config {
 
 // ---------------------------------------------------------------- validation
 
-pub const PROVIDERS: [&str; 4] = ["google_free", "google_cloud", "vosk", "whisper"];
+pub const PROVIDERS: [&str; 5] = ["chatgpt", "google_free", "google_cloud", "vosk", "whisper"];
 
 /// Palettes accepted by `overlay.theme`.
 pub const THEME_NAMES: [&str; 8] = [
@@ -894,6 +911,15 @@ fn build_google_cloud(data: &BTreeMap<String, Value>) -> Result<GoogleCloudConfi
     Ok(cfg)
 }
 
+fn build_chatgpt(data: &BTreeMap<String, Value>) -> Result<ChatGptConfig, ConfigError> {
+    check_unknown!(data, "stt.chatgpt.", ["language"]);
+    let mut cfg = ChatGptConfig::default();
+    if let Some(v) = get_str(data, "stt.chatgpt.", "language")? {
+        cfg.language = v;
+    }
+    Ok(cfg)
+}
+
 fn build_stt(data: &BTreeMap<String, Value>) -> Result<SttConfig, ConfigError> {
     check_unknown!(
         data,
@@ -912,6 +938,7 @@ fn build_stt(data: &BTreeMap<String, Value>) -> Result<SttConfig, ConfigError> {
             "vosk",
             "whisper",
             "google_cloud",
+            "chatgpt",
         ]
     );
     let mut cfg = SttConfig::default();
@@ -960,6 +987,11 @@ fn build_stt(data: &BTreeMap<String, Value>) -> Result<SttConfig, ConfigError> {
         cfg.google_cloud = build_google_cloud(t)?;
     } else if data.contains_key("google_cloud") {
         return Err(fail("stt.google_cloud", "must be a table"));
+    }
+    if let Some(Value::Table(t)) = data.get("chatgpt") {
+        cfg.chatgpt = build_chatgpt(t)?;
+    } else if data.contains_key("chatgpt") {
+        return Err(fail("stt.chatgpt", "must be a table"));
     }
 
     for (name, path) in [
@@ -1550,7 +1582,7 @@ escape_stops = true
 extra_stops = ["esc"]
 
 [stt]
-provider = "google_free"   # google_free | google_cloud | vosk | whisper
+provider = "chatgpt"        # chatgpt | google_free | google_cloud | vosk | whisper
 language = "fa-IR"
 silence_threshold_seconds = 3.0
 timeout_seconds = 60.0
@@ -1570,6 +1602,9 @@ device = "cpu"
 
 [stt.google_cloud]
 keyfile = ""
+
+[stt.chatgpt]
+language = ""              # empty = the service decides; e.g. "fa"
 
 [audio]
 device = ""
