@@ -20,7 +20,7 @@ use voicetype::models;
 use voicetype::postprocess::{commands, hallucination, persian, pipeline, replacements, terms};
 use voicetype::silence::{LevelAccumulator, SilenceDetector};
 use voicetype::text;
-use voicetype::ui::{animations, easing, sounds, theme, transcript};
+use voicetype::ui::{animations, easing, hud, sounds, theme, transcript};
 
 fn arg_str(args: &Map<String, Value>, name: &str) -> String {
     args.get(name)
@@ -549,7 +549,334 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
         // ------------------------------------------------------- config files
         "config.sample" => Ok(Value::String(config::SAMPLE_CONFIG.to_string())),
 
+        // --------------------------------------------------------------- hud
+        "hud.state" => Ok(Value::String(
+            hud::state_label(hud_state(&arg_str(args, "state"))).to_string(),
+        )),
+        "hud.color" => Ok(json!(hud::hud_color(
+            &theme::resolve_palette("nocturne", None),
+            hud_state(&arg_str(args, "state")),
+        ))),
+        "hud.inner_surface" => Ok(json!(hud::inner_surface(
+            &theme::resolve_palette("nocturne", None)
+        ))),
+        "hud.font_sizes" => Ok(json!(hud::hud_font_sizes(
+            arg_f64(args, "configured"),
+            arg_f64(args, "system_size"),
+        ))),
+        "hud.layout" => {
+            let metrics = hud::HudMetrics::default();
+            let measures = hud::HudMeasures {
+                status_width: args
+                    .get("status_width")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0),
+                status_height: args
+                    .get("status_height")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0),
+                language_width: args
+                    .get("language_width")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0),
+            };
+            let content = hud::HudContent {
+                state: hud_state(&arg_str(args, "state")),
+                primary: arg_str(args, "primary"),
+                secondary: arg_str(args, "secondary"),
+                language: arg_str(args, "language"),
+                label: arg_str(args, "label"),
+            };
+            let frame = hud::hud_layout(
+                &content,
+                &measures,
+                &metrics,
+                arg_f64(args, "width"),
+                arg_f64(args, "height"),
+                arg_f64(args, "line_height"),
+            );
+            Ok(json!({
+                "width": frame.width,
+                "height": frame.height,
+                "status_y": frame.status_y,
+                "status_height": frame.status_height,
+                "dot_center": [frame.dot_center.0, frame.dot_center.1],
+                "label_x": frame.label_x,
+                "label_y": frame.label_y,
+                "language": [frame.language.0, frame.language.1, frame.language.2, frame.language.3],
+                "text_box": [frame.text_box.0, frame.text_box.1, frame.text_box.2, frame.text_box.3],
+                "wave": [frame.wave.0, frame.wave.1, frame.wave.2, frame.wave.3],
+                "has_wave": frame.has_wave(),
+            }))
+        }
+        "hud.resample" => {
+            let values: Vec<f64> = args
+                .get("values")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
+                .unwrap_or_default();
+            let count = args.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            Ok(Value::Array(
+                hud::resample(&values, count)
+                    .into_iter()
+                    .map(|v| Value::Number(serde_json::Number::from_f64(v).unwrap_or(serde_json::Number::from(0))))
+                    .collect(),
+            ))
+        }
+        "hud.ticker" => {
+            let mut ticker = hud::TextTicker::with_clock(hud::HudMetrics::default(), || 0.0);
+            let mut out: Vec<Value> = Vec::new();
+            for step in args
+                .get("steps")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default()
+            {
+                let action = step.get("action").and_then(|v| v.as_str()).unwrap_or("");
+                match action {
+                    "set" => {
+                        let changed = ticker.set(
+                            step.get("primary").and_then(|v| v.as_str()).unwrap_or(""),
+                            step.get("secondary").and_then(|v| v.as_str()).unwrap_or(""),
+                            step.get("instant").and_then(|v| v.as_bool()).unwrap_or(false),
+                            step.get("live").and_then(|v| v.as_bool()).unwrap_or(false),
+                        );
+                        out.push(json!({ "changed": changed }));
+                    }
+                    "advance" => {
+                        ticker.advance(step.get("dt").and_then(|v| v.as_f64()).unwrap_or(0.0));
+                        out.push(json!({}));
+                    }
+                    "set_roll" => {
+                        ticker.set_roll(step.get("distance").and_then(|v| v.as_f64()).unwrap_or(0.0));
+                        out.push(json!({}));
+                    }
+                    "set_overflow" => {
+                        ticker.set_overflow(step.get("overflow").and_then(|v| v.as_f64()).unwrap_or(0.0));
+                        out.push(json!({}));
+                    }
+                    _ => out.push(json!({})),
+                }
+                out.push(json!({
+                    "current": ticker.current().0,
+                    "previous": ticker.previous().map(|p| p.0.clone()),
+                    "progress": ticker.progress(),
+                    "scroll": ticker.scroll(),
+                    "previous_scroll": ticker.previous_scroll(),
+                    "roll": ticker.roll(),
+                }));
+            }
+            Ok(Value::Array(out))
+        }
+        "hud.waveform" => {
+            let mut waveform = hud::Waveform::with_clock(hud::HudMetrics::default(), || 0.0);
+            let mut out: Vec<Value> = Vec::new();
+            for step in args
+                .get("steps")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default()
+            {
+                let state = hud_state(step.get("state").and_then(|v| v.as_str()).unwrap_or("ready"));
+                let level = step.get("level").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let history: Vec<f64> = step
+                    .get("history")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
+                    .unwrap_or_default();
+                let dt = step.get("dt").and_then(|v| v.as_f64());
+                waveform.update(state, level, &history, dt);
+                out.push(json!(waveform.heights()));
+            }
+            Ok(Value::Array(out))
+        }
+
+        // --------------------------------------------------------- translate
+        "translate.resolve_service_language" => {
+            match voicetype::translate::resolve_service_language(
+                &arg_str(args, "value"),
+                &arg_str(args, "path"),
+                arg_bool(args, "allow_auto"),
+            ) {
+                Ok(code) => Ok(Value::String(code)),
+                Err(e) => Err(e.0),
+            }
+        }
+        "translate.service_language_label" => Ok(Value::String(
+            voicetype::translate::service_language_label(&arg_str(args, "code")),
+        )),
+        "translate.resolve_language" => {
+            match voicetype::translate::resolve_language(
+                &arg_str(args, "value"),
+                &arg_str(args, "path"),
+                arg_bool(args, "allow_auto"),
+            ) {
+                Ok(code) => Ok(Value::String(code)),
+                Err(e) => Err(e.0),
+            }
+        }
+        "translate.language_label" => Ok(Value::String(
+            voicetype::translate::language_label(&arg_str(args, "code")),
+        )),
+        "translate.with_fallback" => {
+            let services = arg_strings(args, "services");
+            let text = arg_str(args, "text");
+            let from = arg_str(args, "from");
+            let to = arg_str(args, "to");
+            let failing = arg_strings(args, "failing_services");
+            let call = FailingService { failing };
+            let refs: Vec<&str> = services.iter().map(|s| s.as_str()).collect();
+            let out = voicetype::translate::translate_with_fallback(
+                &text,
+                &from,
+                &to,
+                &refs,
+                arg_f64(args, "timeout"),
+                None,
+                Some(&call),
+            );
+            Ok(Value::String(out))
+        }
+
+        // --------------------------------------------------------------- stt
+        "stt.split_pcm" => {
+            let pcm = hex::decode(arg_str(args, "pcm_hex")).map_err(|e| e.to_string())?;
+            let chunks = voicetype::stt::chunking::split_pcm(&pcm, arg_f64(args, "max_seconds"));
+            Ok(Value::Array(
+                chunks
+                    .iter()
+                    .map(|c| Value::String(hex::encode(c)))
+                    .collect(),
+            ))
+        }
+        "stt.classify" => {
+            let status = args.get("status").and_then(|v| v.as_u64()).map(|v| v as u16);
+            let message = arg_str(args, "message");
+            let failure = match arg_str(args, "kind").as_str() {
+                "unknown_value" => voicetype::stt::google_free::Failure::UnknownValue,
+                "http" => voicetype::stt::google_free::Failure::Http(status.unwrap_or(0)),
+                "url_error" => voicetype::stt::google_free::Failure::UrlError,
+                "timeout" => voicetype::stt::google_free::Failure::Timeout,
+                "connection" => voicetype::stt::google_free::Failure::Connection,
+                "os_error" => voicetype::stt::google_free::Failure::OsError,
+                "request" => voicetype::stt::google_free::Failure::Request,
+                other => voicetype::stt::google_free::Failure::Unknown(other.to_string()),
+            };
+            let error = voicetype::stt::google_free::classify_failure(failure, &message);
+            Ok(json!({
+                "kind": match error {
+                    voicetype::stt::STTError::Network(_) => "network",
+                    voicetype::stt::STTError::RateLimit(_) => "rate_limit",
+                    voicetype::stt::STTError::Unintelligible(_) => "unintelligible",
+                    voicetype::stt::STTError::Unavailable(_) => "unavailable",
+                    voicetype::stt::STTError::Cancelled(_) => "cancelled",
+                    voicetype::stt::STTError::Other(_) => "other",
+                },
+                "user_message": error.user_message(),
+                "notify": error.notify(),
+            }))
+        }
+
+        // --------------------------------------------------------------- cli
+        "cli.parse_args" => {
+            let argv = arg_strings(args, "argv");
+            match voicetype::cli::parse_args(&argv) {
+                Ok(command) => Ok(json!({
+                    "cmd": match &command {
+                        voicetype::cli::Command::Run => "run",
+                        voicetype::cli::Command::Client(cmd) => cmd,
+                        voicetype::cli::Command::Profile(_) => "profile",
+                        voicetype::cli::Command::Doctor => "doctor",
+                        voicetype::cli::Command::NetTest { .. } => "net-test",
+                        voicetype::cli::Command::Config { .. } => "config",
+                        voicetype::cli::Command::Models { .. } => "models",
+                        voicetype::cli::Command::Translate(_) => "translate",
+                        voicetype::cli::Command::Version => "version",
+                        voicetype::cli::Command::Help => "help",
+                    },
+                    "name": match &command {
+                        voicetype::cli::Command::Profile(name) => name.clone(),
+                        voicetype::cli::Command::Models { name, .. } => name.clone(),
+                        _ => None,
+                    },
+                    "text": match &command {
+                        voicetype::cli::Command::Translate(text) => Some(text.clone()),
+                        _ => None,
+                    },
+                    "action": match &command {
+                        voicetype::cli::Command::Config { action, .. } => Some(action.clone()),
+                        voicetype::cli::Command::Models { action, .. } => Some(action.clone()),
+                        _ => None,
+                    },
+                    "repair": matches!(
+                        &command,
+                        voicetype::cli::Command::Config { repair: true, .. }
+                    ),
+                    "sha256": match &command {
+                        voicetype::cli::Command::Models { sha256, .. } => sha256.clone(),
+                        _ => None,
+                    },
+                    "url": match &command {
+                        voicetype::cli::Command::NetTest { url, .. } => url.clone(),
+                        _ => None,
+                    },
+                    "proxy": match &command {
+                        voicetype::cli::Command::NetTest { proxy, .. } => proxy.clone(),
+                        _ => None,
+                    },
+                })),
+                Err(e) => Err(e),
+            }
+        }
+
+        // ----------------------------------------------------------- doctor
+        "doctor.check_line" => {
+            let check = voicetype::doctor::Check {
+                name: arg_str(args, "name"),
+                ok: arg_bool(args, "ok"),
+                detail: arg_str(args, "detail"),
+                required: args.get("required").and_then(|v| v.as_bool()).unwrap_or(true),
+            };
+            Ok(Value::String(check.line()))
+        }
+
         other => Err(format!("unknown op '{other}'")),
+    }
+}
+
+/// The HUD state of a name.
+fn hud_state(name: &str) -> hud::HudState {
+    match name {
+        "listening" => hud::HudState::Listening,
+        "transcribing" => hud::HudState::Transcribing,
+        "translating" => hud::HudState::Translating,
+        "translated" => hud::HudState::Translated,
+        "done" => hud::HudState::Done,
+        "error" => hud::HudState::Error,
+        "notice" => hud::HudState::Notice,
+        _ => hud::HudState::Ready,
+    }
+}
+
+/// A service that fails for the given names and answers for the others.
+struct FailingService {
+    failing: Vec<String>,
+}
+
+impl voicetype::translate::services::ServiceCall for FailingService {
+    fn call(
+        &self,
+        _text: &str,
+        service: &str,
+        _from_language: &str,
+        _to_language: &str,
+        _timeout: f64,
+    ) -> Result<String, String> {
+        if self.failing.iter().any(|name| name == service) {
+            Err(format!("the '{service}' service is blocked"))
+        } else {
+            Ok(format!("translated by {service}"))
+        }
     }
 }
 

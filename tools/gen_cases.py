@@ -405,6 +405,194 @@ def main() -> int:
     cases.append({"op": "models.list", "args": {}})
     cases.append({"op": "config.sample", "args": {}})
 
+    for state in ("listening", "transcribing", "translating", "translated", "done", "ready", "error", "notice"):
+        cases.append({"op": "hud.state", "args": {"state": state}})
+        cases.append({"op": "hud.color", "args": {"state": state}})
+    cases.append({"op": "hud.inner_surface", "args": {}})
+    for configured, system in ((0.0, 11.0), (20.0, 11.0), (0.0, 9.0), (12.5, 14.0)):
+        cases.append(
+            {"op": "hud.font_sizes", "args": {"configured": configured, "system_size": system}}
+        )
+    for state in ("listening", "ready", "error"):
+        for width, height in ((360.0, 128.0), (360.0, 10.0), (100.0, 128.0)):
+            cases.append(
+                {
+                    "op": "hud.layout",
+                    "args": {
+                        "state": state,
+                        "primary": "سلام دنیا",
+                        "secondary": "",
+                        "language": "GERMAN",
+                        "label": "",
+                        "status_width": 60.0,
+                        "status_height": 12.0,
+                        "language_width": 40.0,
+                        "width": width,
+                        "height": height,
+                        "line_height": 16.0,
+                    },
+                }
+            )
+    for values, count in (([0.0, 1.0], 5), ([0.5], 3), ([], 4), ([0.1, 0.2, 0.3, 0.4], 2)):
+        cases.append({"op": "hud.resample", "args": {"values": values, "count": count}})
+    cases.append(
+        {
+            "op": "hud.ticker",
+            "args": {
+                "steps": [
+                    {"action": "set", "primary": "hello", "instant": False, "live": False},
+                    {"action": "advance", "dt": 0.05},
+                    {"action": "set_roll", "distance": 30.0},
+                    {"action": "set_overflow", "overflow": 20.0},
+                    {"action": "advance", "dt": 0.5},
+                    {"action": "set", "primary": "hello world", "instant": False, "live": True},
+                    {"action": "advance", "dt": 0.2},
+                    {"action": "set", "primary": "hello world", "instant": True, "live": False},
+                ]
+            },
+        }
+    )
+    cases.append(
+        {
+            "op": "hud.waveform",
+            "args": {
+                "steps": [
+                    {"state": "listening", "level": 0.5, "history": [0.5, 0.2, 0.8], "dt": 0.05},
+                    {"state": "listening", "level": 0.1, "history": [], "dt": 0.05},
+                    {"state": "transcribing", "level": 0.0, "history": [], "dt": 0.05},
+                    {"state": "translated", "level": 0.0, "history": [], "dt": 0.05},
+                    {"state": "ready", "level": 0.0, "history": [], "dt": 0.05},
+                ]
+            },
+        }
+    )
+    for value, allow_auto in (
+        ("en", False),
+        ("English", False),
+        ("en-US", False),
+        ("auto", True),
+        ("auto", False),
+        ("", True),
+        ("", False),
+        ("nope", False),
+        ("zh-tw", False),
+        ("zh-cn", False),
+    ):
+        cases.append(
+            {
+                "op": "translate.resolve_service_language",
+                "args": {"value": value, "path": "translate.language", "allow_auto": allow_auto},
+            }
+        )
+        cases.append(
+            {
+                "op": "translate.resolve_language",
+                "args": {"value": value, "path": "translate.language", "allow_auto": allow_auto},
+            }
+        )
+    for code in ("en", "de", "nope", "zh-CN", ""):
+        cases.append({"op": "translate.service_language_label", "args": {"code": code}})
+        cases.append({"op": "translate.language_label", "args": {"code": code}})
+    cases.append(
+        {
+            "op": "translate.with_fallback",
+            "args": {
+                "text": "سلام",
+                "from": "fa",
+                "to": "en",
+                "services": ["google", "bing", "yandex", "alibaba"],
+                "timeout": 5.0,
+                "failing_services": [],
+            },
+        }
+    )
+    cases.append(
+        {
+            "op": "translate.with_fallback",
+            "args": {
+                "text": "سلام",
+                "from": "fa",
+                "to": "en",
+                "services": ["google", "bing", "yandex", "alibaba"],
+                "timeout": 5.0,
+                "failing_services": ["google", "bing"],
+            },
+        }
+    )
+    cases.append(
+        {
+            "op": "translate.with_fallback",
+            "args": {
+                "text": "سلام",
+                "from": "fa",
+                "to": "en",
+                "services": ["google", "bing", "yandex", "alibaba"],
+                "timeout": 5.0,
+                "failing_services": ["google", "bing", "yandex", "alibaba"],
+            },
+        }
+    )
+    import binascii
+    pcm = "".join("%04x" % (i * 37 % 65536) for i in range(2000))
+    for max_seconds in (50.0, 0.5, 0.1):
+        cases.append(
+            {"op": "stt.split_pcm", "args": {"pcm_hex": pcm, "max_seconds": max_seconds}}
+        )
+    for kind, status, message in (
+        ("unknown_value", None, "no words"),
+        ("http", 429, "rate limited"),
+        ("http", 500, "server error"),
+        ("http", 403, "forbidden"),
+        ("url_error", None, "connection refused"),
+        ("timeout", None, "timed out"),
+        ("connection", None, "connection reset"),
+        ("os_error", None, "no route to host"),
+        ("request", None, "quota exceeded"),
+        ("request", None, "429 too many requests"),
+        ("request", None, "something went wrong"),
+        ("other", None, "boom"),
+    ):
+        cases.append(
+            {"op": "stt.classify", "args": {"kind": kind, "status": status, "message": message}}
+        )
+    for argv in (
+        ["run"],
+        ["toggle"],
+        ["start"],
+        ["stop"],
+        ["cancel"],
+        ["status"],
+        ["reload"],
+        ["quit"],
+        ["profile"],
+        ["profile", "work"],
+        ["doctor"],
+        ["net-test"],
+        ["net-test", "--url", "https://example.com"],
+        ["net-test", "--proxy", "http://p:8080"],
+        ["config", "path"],
+        ["config", "init"],
+        ["config", "check"],
+        ["config", "init", "--repair"],
+        ["models", "list"],
+        ["models", "install", "fa-small"],
+        ["models", "install", "fa", "--sha256", "abc"],
+        ["translate", "سلام"],
+    ):
+        cases.append({"op": "cli.parse_args", "args": {"argv": argv}})
+    for name, ok, detail, required in (
+        ("Python ≥ 3.11", True, "3.13.1", True),
+        ("config valid", False, "config: 'x' is broken", True),
+        ("user in group 'input'", False, "needed only for hold-mode", False),
+        ("overlay", True, "", True),
+    ):
+        cases.append(
+            {
+                "op": "doctor.check_line",
+                "args": {"name": name, "ok": ok, "detail": detail, "required": required},
+            }
+        )
+
     rng = random.Random(20241213)
     for _ in range(300):
         text = "".join(rng.choice("abc 123،؟\n\t") for _ in range(rng.randint(0, 20)))

@@ -501,9 +501,9 @@ mod tests {
     }
 
     #[test]
-    fn the_level_of_full_scale_is_one() {
+    fn the_level_of_full_scale_is_just_below_one() {
         let pcm: Vec<u8> = vec![0xff, 0x7f];
-        assert!((rms_level(&pcm) - 1.0).abs() < 1e-6);
+        assert!((rms_level(&pcm) - 32767.0 / 32768.0).abs() < 1e-12);
     }
 
     #[test]

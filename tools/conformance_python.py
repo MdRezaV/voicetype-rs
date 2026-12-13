@@ -338,7 +338,274 @@ def run(op: str, args: dict):
 
         return SAMPLE_CONFIG
 
+    if op == "hud.state":
+        from voicetype.ui.hud import hud_label
+
+        return hud_label(_hud_state(args.get("state", "")))
+
+    if op == "hud.color":
+        from voicetype.ui.hud import hud_color
+        from voicetype.ui.theme import resolve_palette
+
+        return list(hud_color(resolve_palette("nocturne"), _hud_state(args.get("state", ""))))
+
+    if op == "hud.inner_surface":
+        from voicetype.ui.hud import inner_surface
+        from voicetype.ui.theme import resolve_palette
+
+        return list(inner_surface(resolve_palette("nocturne")))
+
+    if op == "hud.font_sizes":
+        from voicetype.ui.hud import hud_font_sizes
+
+        return list(hud_font_sizes(float(args.get("configured", 0.0)), float(args.get("system_size", 0.0))))
+
+    if op == "hud.layout":
+        from voicetype.ui.hud import (
+            HudContent,
+            HudMeasures,
+            HudMetrics,
+            hud_layout,
+        )
+
+        content = HudContent(
+            state=_hud_state(args.get("state", "")),
+            primary=args.get("primary", ""),
+            secondary=args.get("secondary", ""),
+            language=args.get("language", ""),
+            label=args.get("label", ""),
+        )
+        measures = HudMeasures(
+            status_width=float(args.get("status_width", 0.0)),
+            status_height=float(args.get("status_height", 0.0)),
+            language_width=float(args.get("language_width", 0.0)),
+        )
+        frame = hud_layout(
+            content,
+            measures,
+            HudMetrics(),
+            width=float(args.get("width", 0.0)),
+            height=float(args.get("height", 0.0)),
+            line_height=float(args.get("line_height", 0.0)),
+        )
+        return {
+            "width": frame.width,
+            "height": frame.height,
+            "status_y": frame.status_y,
+            "status_height": frame.status_height,
+            "dot_center": list(frame.dot_center),
+            "label_x": frame.label_x,
+            "label_y": frame.label_y,
+            "language": list(frame.language),
+            "text_box": list(frame.text_box),
+            "wave": list(frame.wave),
+            "has_wave": frame.has_wave,
+        }
+
+    if op == "hud.resample":
+        from voicetype.ui.hud import _resample
+
+        return _resample([float(v) for v in args.get("values", [])], int(args.get("count", 0)))
+
+    if op == "hud.ticker":
+        from voicetype.ui.hud import HudMetrics, TextTicker
+
+        ticker = TextTicker(HudMetrics(), clock=lambda: 0.0)
+        out = []
+        for step in args.get("steps", []):
+            action = step.get("action")
+            if action == "set":
+                out.append(
+                    {
+                        "changed": ticker.set(
+                            step.get("primary", ""),
+                            step.get("secondary", ""),
+                            bool(step.get("instant", False)),
+                            bool(step.get("live", False)),
+                        )
+                    }
+                )
+            elif action == "advance":
+                ticker.advance(float(step.get("dt", 0.0)))
+                out.append({})
+            elif action == "set_roll":
+                ticker.set_roll(float(step.get("distance", 0.0)))
+                out.append({})
+            elif action == "set_overflow":
+                ticker.set_overflow(float(step.get("overflow", 0.0)))
+                out.append({})
+            else:
+                out.append({})
+            out.append(
+                {
+                    "current": ticker.current[0],
+                    "previous": ticker.previous[0] if ticker.previous else None,
+                    "progress": ticker.progress,
+                    "scroll": ticker.scroll,
+                    "previous_scroll": ticker.previous_scroll,
+                    "roll": ticker.roll,
+                }
+            )
+        return out
+
+    if op == "hud.waveform":
+        from voicetype.ui.hud import HudMetrics, Waveform
+
+        waveform = Waveform(HudMetrics(), clock=lambda: 0.0)
+        out = []
+        for step in args.get("steps", []):
+            waveform.update(
+                _hud_state(step.get("state", "")),
+                float(step.get("level", 0.0)),
+                [float(v) for v in step.get("history", [])],
+                step.get("dt"),
+            )
+            out.append(list(waveform.heights))
+        return out
+
+    if op == "translate.resolve_service_language":
+        from voicetype.translate import resolve_service_language
+
+        return resolve_service_language(
+            args.get("value", ""),
+            path=args.get("path", "translate.language"),
+            allow_auto=bool(args.get("allow_auto", False)),
+        )
+
+    if op == "translate.service_language_label":
+        from voicetype.translate import service_language_label
+
+        return service_language_label(args.get("code", ""))
+
+    if op == "translate.resolve_language":
+        from voicetype.translate import resolve_language
+
+        return resolve_language(
+            args.get("value", ""),
+            path=args.get("path", "translate.language"),
+            allow_auto=bool(args.get("allow_auto", False)),
+        )
+
+    if op == "translate.language_label":
+        from voicetype.translate import language_label
+
+        return language_label(args.get("code", ""))
+
+    if op == "translate.with_fallback":
+        from voicetype.translate import translate_with_fallback
+
+        failing = set(args.get("failing_services", []))
+
+        def call(text, translator, from_language, to_language, timeout, proxies=None):
+            if translator in failing:
+                raise RuntimeError(f"the '{translator}' service is blocked")
+            return f"translated by {translator}"
+
+        return translate_with_fallback(
+            args.get("text", ""),
+            args.get("from", "fa"),
+            args.get("to", "en"),
+            services=args.get("services", ["google", "bing", "yandex", "alibaba"]),
+            timeout=float(args.get("timeout", 15.0)),
+            translate=call,
+        )
+
+    if op == "stt.split_pcm":
+        from voicetype.stt.chunking import split_pcm
+
+        pcm = bytes.fromhex(args.get("pcm_hex", ""))
+        return [chunk.hex() for chunk in split_pcm(pcm, float(args.get("max_seconds", 50.0)))]
+
+    if op == "stt.classify":
+        import socket
+        import urllib.error
+
+        from voicetype.stt.google_free import classify_exception
+
+        status = args.get("status")
+        message = args.get("message", "")
+        kind = args.get("kind", "")
+        if kind == "unknown_value":
+            error = classify_exception(
+                type("UnknownValueError", (Exception,), {})("no words")
+            )
+        elif kind == "http":
+            error = classify_exception(
+                urllib.error.HTTPError("http://x", int(status or 0), "e", {}, None)
+            )
+        elif kind == "url_error":
+            error = classify_exception(urllib.error.URLError(message))
+        elif kind == "timeout":
+            error = classify_exception(socket.timeout(message))
+        elif kind == "connection":
+            error = classify_exception(ConnectionError(message))
+        elif kind == "os_error":
+            error = classify_exception(OSError(message))
+        elif kind == "request":
+            error = classify_exception(
+                type("RequestError", (Exception,), {})("request failed: " + message)
+            )
+        else:
+            error = classify_exception(RuntimeError(message))
+        kinds = {
+            "STTNetworkError": "network",
+            "STTRateLimitError": "rate_limit",
+            "STTUnintelligibleError": "unintelligible",
+            "STTUnavailableError": "unavailable",
+            "STTCancelled": "cancelled",
+            "STTError": "other",
+        }
+        return {
+            "kind": kinds.get(type(error).__name__, "other"),
+            "user_message": error.user_message,
+            "notify": error.notify,
+        }
+
+    if op == "cli.parse_args":
+        from voicetype.cli import build_parser
+
+        parser = build_parser()
+        try:
+            namespace = parser.parse_args(args.get("argv", []))
+        except SystemExit:
+            raise RuntimeError("invalid arguments")
+        return {
+            "cmd": namespace.cmd,
+            "name": getattr(namespace, "name", None),
+            "text": getattr(namespace, "text", None),
+            "action": getattr(namespace, "action", None),
+            "repair": bool(getattr(namespace, "repair", False)),
+            "sha256": getattr(namespace, "sha256", None),
+            "url": getattr(namespace, "url", None),
+            "proxy": getattr(namespace, "proxy", None),
+        }
+
+    if op == "doctor.check_line":
+        from voicetype.doctor import Check
+
+        check = Check(
+            name=args.get("name", ""),
+            ok=bool(args.get("ok", False)),
+            detail=args.get("detail", ""),
+            required=bool(args.get("required", True)),
+        )
+        return check.line()
+
     raise KeyError(op)
+
+
+def _hud_state(name):
+    from voicetype.ui.hud import HudState
+
+    return {
+        "listening": HudState.LISTENING,
+        "transcribing": HudState.TRANSCRIBING,
+        "translating": HudState.TRANSLATING,
+        "translated": HudState.TRANSLATED,
+        "done": HudState.DONE,
+        "error": HudState.ERROR,
+        "notice": HudState.NOTICE,
+    }.get(name, HudState.READY)
 
 
 def main() -> int:

@@ -6,6 +6,7 @@
 
 pub mod animations;
 pub mod easing;
+pub mod hud;
 pub mod sounds;
 pub mod theme;
 pub mod transcript;

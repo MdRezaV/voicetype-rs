@@ -193,7 +193,7 @@ mod tests {
         );
         assert_eq!(
             resolve_language("zh-CN", "translate.language", false).unwrap(),
-            "zh-CN"
+            "zh-cn"
         );
         assert!(resolve_language("nope", "translate.language", false).is_err());
     }

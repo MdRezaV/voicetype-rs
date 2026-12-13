@@ -17,6 +17,56 @@ pub const ENDPOINT: &str = "https://www.google.com/speech-api/v2/recognize";
 /// The key the Chromium client uses.
 pub const API_KEY: &str = "AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw";
 
+/// The kind of exception the classifier sees.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// The service answered but did not understand the audio.
+    UnknownValue,
+    /// An HTTP answer with a status code.
+    Http(u16),
+    /// A URL error (the connection failed).
+    UrlError,
+    /// A timeout.
+    Timeout,
+    /// A refused or reset connection.
+    Connection,
+    /// Any other operating system error.
+    OsError,
+    /// The request error of the `requests` library.
+    Request,
+    /// Anything else.
+    Unknown(String),
+}
+
+/// Map a failure onto the error taxonomy (the port of `classify_exception`).
+pub fn classify_failure(failure: Failure, message: &str) -> STTError {
+    match failure {
+        Failure::UnknownValue => STTError::Unintelligible(String::new()),
+        Failure::Http(code) => {
+            if code == 429 {
+                STTError::RateLimit(message.to_string())
+            } else {
+                STTError::Network(format!("HTTP {code}"))
+            }
+        }
+        Failure::UrlError | Failure::Timeout | Failure::Connection | Failure::OsError => {
+            STTError::Network(message.to_string())
+        }
+        Failure::Request => {
+            let text = message.to_lowercase();
+            if message.contains("429")
+                || text.contains("quota")
+                || text.contains("rate")
+            {
+                STTError::RateLimit(message.to_string())
+            } else {
+                STTError::Network(message.to_string())
+            }
+        }
+        Failure::Unknown(name) => STTError::Other(format!("{name}: {message}")),
+    }
+}
+
 /// How a failure of the request is mapped onto the error taxonomy.
 pub fn classify(status: Option<u16>, message: &str) -> STTError {
     if let Some(code) = status {

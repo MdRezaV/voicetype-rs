@@ -8,6 +8,7 @@ Usage:  python3 tools/run_conformance.py [cases.jsonl]
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -33,7 +34,8 @@ def run(cmd, stdin_data: str) -> list[dict]:
 def main() -> int:
     cases_path = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "tools" / "cases.jsonl")
     cases = Path(cases_path).read_text(encoding="utf-8")
-    expected = run([sys.executable, str(ROOT / "tools" / "conformance_python.py")], cases)
+    python = os.environ.get("VOICETYPE_PYTHON", sys.executable)
+    expected = run([python, str(ROOT / "tools" / "conformance_python.py")], cases)
     actual = run(
         [str(ROOT / "target" / "debug" / "voicetype-conformance")],
         cases,
