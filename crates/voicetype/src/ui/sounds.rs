@@ -159,6 +159,9 @@ impl SoundPlayer {
     }
 
     /// Play the cue called `name` ("up", "down" or "error").
+    ///
+    /// The cue is rendered and handed to the player on a background thread,
+    /// so the caller — the GTK thread — is never blocked by it.
     pub fn play(&self, name: &str) {
         if !self.enabled {
             return;
@@ -173,11 +176,15 @@ impl SoundPlayer {
         let Some(path) = self.cue_file(&key, &spec) else {
             return;
         };
-        let _ = std::process::Command::new(player)
-            .arg(&path)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
+        let _ = std::thread::Builder::new()
+            .name(format!("voicetype-sound-{key}"))
+            .spawn(move || {
+                let _ = std::process::Command::new(player)
+                    .arg(&path)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status();
+            });
     }
 
     fn find_player(&self) -> Option<String> {

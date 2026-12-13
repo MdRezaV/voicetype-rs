@@ -7,7 +7,6 @@
 //! every call of the dispatcher is marshalled onto the GTK thread with
 //! `glib::idle_add`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -21,7 +20,9 @@ use crate::ui::animations::FadeEnvelope;
 use crate::ui::hud::{
     self, HudContent, HudFrame, HudMeasures, HudMetrics, HudState, TextTicker, Waveform,
 };
+use crate::ui::sounds;
 use crate::ui::theme::{self, Palette, Rgba};
+use crate::ui::transcript::{TranscriptAnimator, TranscriptConfig};
 
 /// How far the status label's letters are spread out, in em.
 const LETTER_SPACING: f64 = 0.09;
@@ -158,32 +159,26 @@ impl TextPainter {
     }
 }
 
-/// The state the card shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CardState {
-    Idle,
-    Listening,
-    Transcribing,
-    Translating,
-    Translated,
-    Done,
-    Ready,
-    Error,
-    Notice,
+/// The mode the card shows.
+///
+/// The mode is what the dispatcher asks for: it carries the text of the card
+/// and the language of the translation, and it decides what the card shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mode {
+    /// The name of the mode ("listening", "success", …).
+    pub name: String,
+    /// The text the card leads with.
+    pub text: String,
+    /// The language of the translation, when it is known.
+    pub language: String,
 }
 
-impl CardState {
-    fn to_hud(self) -> HudState {
-        match self {
-            CardState::Idle => HudState::Ready,
-            CardState::Listening => HudState::Listening,
-            CardState::Transcribing => HudState::Transcribing,
-            CardState::Translating => HudState::Translating,
-            CardState::Translated => HudState::Translated,
-            CardState::Done => HudState::Done,
-            CardState::Ready => HudState::Ready,
-            CardState::Error => HudState::Error,
-            CardState::Notice => HudState::Notice,
+impl Mode {
+    fn new(name: &str) -> Mode {
+        Mode {
+            name: name.to_string(),
+            text: String::new(),
+            language: String::new(),
         }
     }
 }
@@ -192,40 +187,42 @@ impl CardState {
 #[derive(Debug)]
 struct Shared {
     cfg: OverlayConfig,
-    palette: Palette,
-    state: Mutex<CardState>,
-    primary: Mutex<String>,
-    secondary: Mutex<String>,
-    language: Mutex<String>,
+    palette: Mutex<Palette>,
+    /// The mode the card shows.
+    mode: Mutex<Mode>,
+    /// The partial transcript of the live preview.
+    partial: Mutex<String>,
     level: Mutex<f64>,
     history: Mutex<Vec<f64>>,
-    visible: AtomicBool,
 }
 
 impl Shared {
-    fn content(&self) -> HudContent {
-        let mut content = HudContent::new(
-            self.state
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .to_hud(),
-        );
-        content.primary = self
-            .primary
+    /// The palette the card is painted with.
+    fn palette(&self) -> Palette {
+        *self.palette.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Replace the palette — the theme file was edited.
+    fn set_palette(&self, palette: Palette) {
+        *self.palette.lock().unwrap_or_else(|e| e.into_inner()) = palette;
+    }
+
+    /// The mode the card should show.
+    fn mode(&self) -> Mode {
+        self.mode.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Ask the card for another mode.
+    fn set_mode(&self, mode: Mode) {
+        *self.mode.lock().unwrap_or_else(|e| e.into_inner()) = mode;
+    }
+
+    /// The partial transcript of the live preview.
+    fn partial(&self) -> String {
+        self.partial
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        content.secondary = self
-            .secondary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        content.language = self
-            .language
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        content
+            .clone()
     }
 }
 
@@ -253,14 +250,11 @@ impl Overlay {
         );
         let shared = Arc::new(Shared {
             cfg: cfg.clone(),
-            palette,
-            state: Mutex::new(CardState::Idle),
-            primary: Mutex::new(String::new()),
-            secondary: Mutex::new(String::new()),
-            language: Mutex::new(String::new()),
+            palette: Mutex::new(palette),
+            mode: Mutex::new(Mode::new("hidden")),
+            partial: Mutex::new(String::new()),
             level: Mutex::new(0.0),
             history: Mutex::new(Vec::new()),
-            visible: AtomicBool::new(false),
         });
         let loop_ = glib::MainLoop::new(None, false);
         let thread_loop = loop_.clone();
@@ -291,17 +285,14 @@ impl Overlay {
     }
 
     pub fn show_listening(&self) {
-        {
-            *self.shared.state.lock().unwrap_or_else(|e| e.into_inner()) = CardState::Listening;
-        }
-        self.shared.visible.store(true, Ordering::SeqCst);
+        self.shared.set_mode(Mode::new("listening"));
         self.post();
     }
 
     pub fn set_partial(&self, text: &str) {
         *self
             .shared
-            .primary
+            .partial
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = text.to_string();
         self.post();
@@ -322,78 +313,46 @@ impl Overlay {
     }
 
     pub fn show_processing(&self) {
-        {
-            *self.shared.state.lock().unwrap_or_else(|e| e.into_inner()) = CardState::Transcribing;
-        }
-        self.shared.visible.store(true, Ordering::SeqCst);
+        self.shared.set_mode(Mode::new("processing"));
         self.post();
     }
 
     pub fn show_translating(&self, text: &str) {
-        {
-            *self.shared.state.lock().unwrap_or_else(|e| e.into_inner()) = CardState::Translating;
-        }
-        *self
-            .shared
-            .primary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = text.to_string();
-        self.shared.visible.store(true, Ordering::SeqCst);
+        let mut mode = Mode::new("translating");
+        mode.text = text.to_string();
+        self.shared.set_mode(mode);
         self.post();
     }
 
     pub fn show_error(&self, message: &str) {
-        {
-            *self.shared.state.lock().unwrap_or_else(|e| e.into_inner()) = CardState::Error;
-        }
-        *self
-            .shared
-            .primary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = message.to_string();
-        self.shared.visible.store(true, Ordering::SeqCst);
+        let mut mode = Mode::new("error");
+        mode.text = message.to_string();
+        self.shared.set_mode(mode);
         self.post();
     }
 
     pub fn show_warning(&self, message: &str) {
-        {
-            *self.shared.state.lock().unwrap_or_else(|e| e.into_inner()) = CardState::Notice;
-        }
-        *self
-            .shared
-            .primary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = message.to_string();
-        self.shared.visible.store(true, Ordering::SeqCst);
+        let mut mode = Mode::new("warning");
+        mode.text = message.to_string();
+        self.shared.set_mode(mode);
         self.post();
     }
 
     pub fn show_success(&self, text: &str, language: &str) {
-        {
-            *self.shared.state.lock().unwrap_or_else(|e| e.into_inner()) = CardState::Done;
-        }
-        *self
-            .shared
-            .primary
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = text.to_string();
-        *self
-            .shared
-            .language
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = language.to_string();
-        self.shared.visible.store(true, Ordering::SeqCst);
+        let mut mode = Mode::new("success");
+        mode.text = text.to_string();
+        mode.language = language.to_string();
+        self.shared.set_mode(mode);
         self.post();
     }
 
     pub fn hide(&self) {
-        self.shared.visible.store(false, Ordering::SeqCst);
+        self.shared.set_mode(Mode::new("hidden"));
         self.post();
     }
 
     /// Close the overlay and stop the GTK thread.
     pub fn close(&self) {
-        self.shared.visible.store(false, Ordering::SeqCst);
         if let Some(loop_) = &self.loop_ {
             loop_.quit();
         }
@@ -411,15 +370,31 @@ struct GtkState {
     painter: TextPainter,
     ticker: TextTicker,
     waveform: Waveform,
+    /// The word-by-word animation of the live preview.
+    animator: TranscriptAnimator,
+    /// Whether the live preview is shown at all.
+    transcript_enabled: bool,
     metrics: HudMetrics,
     /// The frame of the last tick: the drawing follows it.
     frame: HudFrame,
-    /// The texts the ticker already knows about.
-    shown: (String, String),
+    /// The mode the card is in.
+    mode: String,
+    /// The state the card shows.
+    state: HudState,
+    /// The source text: the transcript before the translation.
+    source: String,
+    /// The language of the translation.
+    language: String,
+    /// The text the live preview shows.
+    live_text: String,
+    /// The opacity of every word of the live preview.
+    word_alphas: Vec<f64>,
+    /// The partial transcript the animator already knows about.
+    last_partial: String,
     /// The show/hide fade of the whole card.
     fade: FadeEnvelope,
-    /// Whether the card was on screen at the last tick.
-    on_screen: bool,
+    /// Watches the theme file, so an edit applies without a restart.
+    watcher: Option<theme::ThemeWatcher>,
     line_height: f64,
     last: Instant,
     window: gtk4::Window,
@@ -505,6 +480,8 @@ fn run_gtk_loop(
 
     let painter = TextPainter::new(&shared.cfg.font, shared.cfg.font_size);
     let line_height = painter.line_height();
+    let animator = TranscriptAnimator::new(TranscriptConfig::from_overlay_config(&shared.cfg));
+    let transcript_enabled = animator.config.enabled && shared.cfg.show_partial_text;
     // The state lives on the GTK thread only: the Pango context and the
     // window are not `Send`, so the `Arc` is not shared between threads.
     #[allow(clippy::arc_with_non_send_sync)]
@@ -513,6 +490,8 @@ fn run_gtk_loop(
         painter,
         ticker: TextTicker::new(metrics),
         waveform: Waveform::new(metrics),
+        animator,
+        transcript_enabled,
         metrics,
         frame: HudFrame {
             width: shared.cfg.width as f64,
@@ -526,9 +505,15 @@ fn run_gtk_loop(
             text_box: (0.0, 0.0, 0.0, 0.0),
             wave: (0.0, 0.0, 0.0, 0.0),
         },
-        shown: (String::new(), String::new()),
+        mode: "hidden".to_string(),
+        state: HudState::Ready,
+        source: String::new(),
+        language: String::new(),
+        live_text: String::new(),
+        word_alphas: Vec::new(),
+        last_partial: String::new(),
         fade: FadeEnvelope::new(shared.cfg.fade_ms),
-        on_screen: false,
+        watcher: theme_file(&shared.cfg.theme).map(|path| theme::ThemeWatcher::new(&path)),
         line_height,
         last: Instant::now(),
         window: window.clone(),
@@ -549,6 +534,24 @@ fn run_gtk_loop(
     crate::log::get_logger("overlay").info("the card is on screen");
     loop_.run();
     true
+}
+
+/// The theme file to watch, or `None` when the theme is a palette name.
+///
+/// Only a file can change under the user's hands, so a palette name has
+/// nothing to watch.
+fn theme_file(name: &str) -> Option<std::path::PathBuf> {
+    let key = name.trim();
+    if key.is_empty() {
+        return None;
+    }
+    let candidate = crate::config::expanduser(std::path::Path::new(key));
+    // The suffix test matches the theme resolver, so the watcher watches
+    // exactly the file the palette is read from.
+    if candidate.extension().map(|e| e == "css").unwrap_or(false) && candidate.is_file() {
+        return Some(candidate);
+    }
+    None
 }
 
 /// The transparency rule that keeps the surface of the card invisible.
@@ -579,7 +582,14 @@ fn tick(state: &Arc<Mutex<GtkState>>) {
     let now = Instant::now();
     let dt = now.duration_since(guard.last).as_secs_f64().min(0.1);
     guard.last = now;
-    let content = guard.shared.content();
+
+    // A new mode means a new card: the state, the texts and the cue.
+    let mode = guard.shared.mode();
+    if mode.name != guard.mode {
+        apply_mode(&mut guard, &mode);
+    }
+
+    let content = content_of(&guard);
     let level = *guard.shared.level.lock().unwrap_or_else(|e| e.into_inner());
     let history = guard
         .shared
@@ -591,13 +601,12 @@ fn tick(state: &Arc<Mutex<GtkState>>) {
         .waveform
         .update(content.state, level, &history, Some(dt));
 
+    // The live preview: the words of the partial transcript fade in one by
+    // one while the user talks.
+    sync_live_text(&mut guard);
+
     // A text that is replaced rolls out of the box while its successor rolls
     // in; the ticker owns that movement.
-    let (primary, secondary) = (content.primary.clone(), content.secondary.clone());
-    if guard.shown != (primary.clone(), secondary.clone()) {
-        guard.shown = (primary.clone(), secondary.clone());
-        guard.ticker.set(&primary, &secondary, false, false);
-    }
     guard.ticker.advance(dt);
 
     // The status row is measured: Pango is the only one who knows the font.
@@ -638,34 +647,153 @@ fn tick(state: &Arc<Mutex<GtkState>>) {
         guard.window.set_size_request(target_width, target_height);
     }
 
-    // The card is only on screen while there is something to say.
+    guard.fade.tick(crate::clock::monotonic());
+
+    // An edited theme file is picked up without a restart.
+    let mut reloaded = false;
+    if let Some(watcher) = guard.watcher.as_mut() {
+        if watcher.check_now() {
+            reloaded = true;
+        }
+    }
+    if reloaded {
+        let palette = theme::style_palette(
+            &theme::resolve_palette(&guard.shared.cfg.theme, None),
+            &guard.shared.cfg.accent,
+            guard.shared.cfg.opacity,
+        );
+        guard.shared.set_palette(palette);
+    }
+
     // The window stays mapped: a layer surface that is unmapped is not
     // mapped again by every compositor, so the card would never come back.
     // Its contents decide whether there is anything to see.
-    let visible = guard.shared.visible.load(Ordering::SeqCst);
-    if visible != guard.on_screen {
-        guard.on_screen = visible;
-        // The card fades in and out; the envelope carries the movement.
-        guard.fade.set_target(if visible { 1.0 } else { 0.0 });
-    }
-    guard.fade.tick(crate::clock::monotonic());
-    if visible {
-        if let Some(child) = guard.window.child() {
-            if let Some(area) = child.downcast_ref::<gtk4::DrawingArea>() {
-                area.queue_draw();
-            }
-        }
-    } else if let Some(child) = guard.window.child() {
+    if let Some(child) = guard.window.child() {
         if let Some(area) = child.downcast_ref::<gtk4::DrawingArea>() {
             area.queue_draw();
         }
     }
-    if visible {
-        if let Some(child) = guard.window.child() {
-            if let Some(area) = child.downcast_ref::<gtk4::DrawingArea>() {
-                area.queue_draw();
-            }
+}
+
+/// What the card shows right now.
+fn content_of(guard: &GtkState) -> HudContent {
+    let (primary, secondary) = guard.ticker.current();
+    let mut content = HudContent::new(guard.state);
+    content.primary = primary.clone();
+    content.secondary = secondary.clone();
+    content.language = guard.language.clone();
+    content
+}
+
+/// Switch the card to another mode.
+///
+/// The mode carries the state, the texts and the cue of the change: it is
+/// the same contract the original's `_apply` has.
+fn apply_mode(guard: &mut GtkState, mode: &Mode) {
+    let previous = guard.mode.clone();
+    guard.mode = mode.name.clone();
+    // A card that was hidden comes back with its new label right away: the
+    // fade-in is enough of a transition.
+    let instant = previous == "hidden";
+
+    match mode.name.as_str() {
+        "listening" => {
+            guard.state = HudState::Listening;
+            guard.language.clear();
+            guard.source.clear();
+            guard.waveform.reset();
+            // A new recording starts from an empty card.
+            guard.animator.clear();
+            guard.live_text.clear();
+            guard.last_partial.clear();
+            guard.ticker.reset();
         }
+        "processing" => {
+            // The partial stays on the card: it is what was heard so far.
+            guard.state = HudState::Transcribing;
+        }
+        "translating" => {
+            // The source rolls into the box; the translation rolls in over it.
+            guard.state = HudState::Translating;
+            guard.source = mode.text.clone();
+            guard.ticker.set("", &guard.source, instant, false);
+        }
+        "success" => {
+            guard.state = if mode.language.is_empty() {
+                HudState::Done
+            } else {
+                HudState::Translated
+            };
+            guard.language = mode.language.clone();
+            guard.ticker.set(&mode.text, &guard.source, instant, false);
+        }
+        "error" => {
+            guard.state = HudState::Error;
+            guard.ticker.set(&mode.text, "", instant, false);
+        }
+        "warning" => {
+            guard.state = HudState::Notice;
+            guard.ticker.set(&mode.text, "", instant, false);
+        }
+        _ => {
+            // hidden
+            guard.state = HudState::Ready;
+            guard.animator.clear();
+            guard.live_text.clear();
+            guard.last_partial.clear();
+            guard.ticker.reset();
+        }
+    }
+
+    // The cue that belongs to the change.
+    if let Some(cue) = logic::mode_sound(&previous, &mode.name) {
+        sounds::SoundPlayer::new(guard.shared.cfg.sounds).play(&cue);
+    }
+
+    // The card fades in and out.
+    guard
+        .fade
+        .set_target(if mode.name == "hidden" { 0.0 } else { 1.0 });
+}
+
+/// Keep the card's live text in step with the animator.
+///
+/// The animator owns the word window and the idle timeout: it knows when a
+/// word was corrected and when the speaker stopped.  The card only shows
+/// what the animator says.
+fn sync_live_text(guard: &mut GtkState) {
+    if !guard.transcript_enabled
+        || !matches!(guard.state, HudState::Listening | HudState::Transcribing)
+    {
+        guard.word_alphas.clear();
+        return;
+    }
+    let partial = guard.shared.partial();
+    if partial != guard.last_partial {
+        guard.last_partial = partial.clone();
+        guard.animator.set_text(&partial);
+    }
+    let frame = guard.animator.frame();
+    let words = frame.current_words.join(" ");
+    // The opacity of every word of the live preview: the words are drawn as
+    // one paragraph by Pango, so each of them gets its own opacity through
+    // a foreground attribute.
+    guard.word_alphas = frame
+        .words
+        .iter()
+        .filter(|word| word.source == "current")
+        .map(|word| word.alpha)
+        .collect();
+    if words == guard.live_text {
+        return;
+    }
+    guard.live_text = words.clone();
+    if words.is_empty() {
+        guard.ticker.set("", "", true, true);
+    } else {
+        // The live preview grows in place: it rolls with the words, and
+        // rolling it away would make it unreadable.
+        guard.ticker.set(&words, "", true, true);
     }
 }
 
@@ -673,8 +801,8 @@ fn tick(state: &Arc<Mutex<GtkState>>) {
 fn draw(state: &Arc<Mutex<GtkState>>, cr: &cairo::Context, width: f64, height: f64) {
     let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
     let shared = Arc::clone(&guard.shared);
-    let content = shared.content();
-    let palette = shared.palette;
+    let content = content_of(&guard);
+    let palette = shared.palette();
     let metrics = guard.metrics;
     let alpha = guard.fade.value();
     if alpha <= 0.01 {
@@ -846,9 +974,11 @@ fn draw_document(
     let width = guard.available_width();
     let mut height = 0.0;
     if !primary.is_empty() {
-        let layout = guard
+        let mut layout = guard
             .painter
             .wrapped_layout(primary, guard.painter.font_size, width);
+        // The words of the live preview fade in one by one.
+        apply_word_alphas(&mut layout, primary, &guard.word_alphas, palette, alpha);
         guard
             .painter
             .show(cr, &layout, x, y, palette.text.as_array(), alpha);
@@ -878,6 +1008,55 @@ fn draw_document(
         height += gap + guard.painter.extent(&layout).1;
     }
     height
+}
+
+/// Fade the words of the live preview in one by one.
+///
+/// The words are laid out by Pango as one paragraph — so they wrap and
+/// reorder the way the language wants — and each of them gets its own
+/// opacity through a foreground attribute.  The opacity of the document (the
+/// roll that carries the text in or out) multiplies into it, so a word that
+/// is rolling away fades with the rest of the text.
+fn apply_word_alphas(
+    layout: &mut pango::Layout,
+    text: &str,
+    alphas: &[f64],
+    palette: &Palette,
+    alpha: f64,
+) {
+    if alphas.len() < 2 {
+        return;
+    }
+    let words = crate::unicode::py_split(text);
+    if words.len() != alphas.len() {
+        return;
+    }
+    let attributes = pango::AttrList::new();
+    let mut offset = 0u32;
+    for (word, word_alpha) in words.iter().zip(alphas.iter()) {
+        let start = offset;
+        offset += word.len() as u32;
+        let end = offset;
+        offset += 1; // the space between the words
+        let faded = word_alpha.clamp(0.0, 1.0) * alpha.clamp(0.0, 1.0);
+        if faded >= 0.995 {
+            continue;
+        }
+        // The word fades into the card: the colour of the text is mixed with
+        // the colour of the surface, the way a translucent word would look.
+        let text = palette.text;
+        let surface = palette.background;
+        let mix = |a: f64, b: f64| a * faded + b * (1.0 - faded);
+        let mut attribute = pango::AttrColor::new_foreground(
+            (mix(text.r, surface.r).clamp(0.0, 1.0) * 65535.0) as u16,
+            (mix(text.g, surface.g).clamp(0.0, 1.0) * 65535.0) as u16,
+            (mix(text.b, surface.b).clamp(0.0, 1.0) * 65535.0) as u16,
+        );
+        attribute.set_start_index(start);
+        attribute.set_end_index(end);
+        attributes.insert(attribute);
+    }
+    layout.set_attributes(Some(&attributes));
 }
 
 /// Paint the card: a soft shadow, the body, and a hairline border.
