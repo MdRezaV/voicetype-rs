@@ -48,9 +48,21 @@ impl Options {
 /// A factory of a provider.
 pub type Factory = fn(&Options) -> Result<Arc<dyn SttBackend>, STTError>;
 
+/// The registry of the providers.
+///
+/// The built-in providers are in it from the start — the original registers
+/// them when its package is imported, and a daemon that has no provider
+/// cannot start at all.
 fn registry() -> &'static Mutex<BTreeMap<String, Factory>> {
     static REGISTRY: OnceLock<Mutex<BTreeMap<String, Factory>>> = OnceLock::new();
-    REGISTRY.get_or_init(|| Mutex::new(BTreeMap::new()))
+    REGISTRY.get_or_init(|| {
+        let mut map: BTreeMap<String, Factory> = BTreeMap::new();
+        map.insert("google_free".to_string(), _google_free as Factory);
+        map.insert("google_cloud".to_string(), _google_cloud as Factory);
+        map.insert("vosk".to_string(), _vosk as Factory);
+        map.insert("whisper".to_string(), _whisper as Factory);
+        Mutex::new(map)
+    })
 }
 
 /// Register a provider.

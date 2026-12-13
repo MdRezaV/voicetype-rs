@@ -1,7 +1,7 @@
 //! The long-running daemon: wires config, STT, injector, overlay, control socket and signals.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::config::{Config, ConfigError, ConfigManager, OverlayConfig};
 use crate::control::ControlServer;
@@ -16,13 +16,22 @@ use crate::stt::registry::build_backend;
 use crate::translate::build_translator;
 
 /// The daemon.
+///
+/// The state the control socket can change — the configuration, the
+/// dispatcher, the overlay — sits behind a lock, so a command of the socket
+/// can reload the configuration while the daemon runs.
 pub struct Daemon {
+    state: Arc<Mutex<DaemonState>>,
+    pub control: ControlServer,
+    stop: Arc<AtomicBool>,
+}
+
+/// The parts of the daemon a command of the control socket may change.
+pub struct DaemonState {
     pub manager: ConfigManager,
     pub dispatcher: Arc<Dispatcher>,
-    pub control: ControlServer,
     overlay_cfg: OverlayConfig,
     log_level: String,
-    stop: Arc<AtomicBool>,
 }
 
 /// Keeps the daemon alive when no injection tool is installed.
@@ -136,11 +145,19 @@ impl Daemon {
                     audio_cfg.max_buffer_seconds,
                 ))
             });
+        // The dispatcher rebuilds its components when the configuration
+        // changes: the factory is what makes a reload work.
+        let build_target: crate::dispatcher::BuildFactory = {
+            let warning_target: WarningTarget = Arc::new(|_message: &str| {});
+            Arc::new(move |cfg: &Config| {
+                build_components(cfg, Some(Arc::clone(&warning_target))).map_err(|e| e.to_string())
+            })
+        };
         let dispatcher = Dispatcher::with_options(
             components,
             audio_factory,
             overlay,
-            None,
+            Some(build_target),
             crate::dispatcher::ERROR_DISPLAY_SECONDS,
             crate::dispatcher::SUCCESS_DISPLAY_SECONDS,
             Some(Arc::new(DispatcherMedia {
@@ -150,45 +167,84 @@ impl Daemon {
                 notifier: Notifier::new(),
             })),
         );
-        let control_dispatcher = Arc::clone(&dispatcher);
-        let control =
-            ControlServer::new(move |cmd| handle_command_of(Arc::clone(&control_dispatcher), cmd));
-        Ok(Daemon {
+        let state = Arc::new(Mutex::new(DaemonState {
             manager,
             dispatcher,
-            control,
             overlay_cfg,
             log_level,
-            stop: Arc::new(AtomicBool::new(false)),
+        }));
+        let stop = Arc::new(AtomicBool::new(false));
+        let handler_state = Arc::clone(&state);
+        let handler_stop = Arc::clone(&stop);
+        let control =
+            ControlServer::new(move |cmd| handle_command(&handler_state, &handler_stop, cmd));
+        Ok(Daemon {
+            state,
+            control,
+            stop,
         })
     }
 
     /// The overlay the daemon is currently using.
     pub fn overlay(&self) -> Arc<dyn Overlay> {
-        self.dispatcher.overlay()
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .dispatcher
+            .overlay()
     }
 
     /// Handle a command of the control socket.
     pub fn handle_command(&mut self, cmd: &str) -> String {
-        let d = &self.dispatcher;
-        match cmd {
-            "toggle" => d.toggle(),
-            "start" => d.start(),
-            "stop" => d.stop(),
-            "cancel" => d.cancel(),
-            "status" => format!("ok {} version={}", d.status(), crate::VERSION),
-            "reload" => self.reload(),
-            cmd if cmd == "profile" || cmd.starts_with("profile ") => {
-                self.profile_command(cmd["profile".len()..].trim())
-            }
-            "quit" => {
-                self.stop.store(true, Ordering::SeqCst);
-                "ok bye".into()
-            }
-            _ => "error unknown command".into(),
-        }
+        let stop = Arc::clone(&self.stop);
+        let state = Arc::clone(&self.state);
+        handle_command(&state, &stop, cmd)
     }
 
+    /// Run the daemon until it is stopped.
+    pub fn run(&mut self) -> i32 {
+        let cfg = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .manager
+            .get();
+        if cfg.stt.provider == "google_free" {
+            get_logger("daemon").warning(
+                "privacy: provider 'google_free' sends your audio to Google servers. \
+                 Use provider = \"vosk\" or \"whisper\" for fully offline operation.",
+            );
+        }
+        if let Err(e) = self.control.start() {
+            get_logger("daemon").error(&format!("cannot start the control socket: {e}"));
+            return 1;
+        }
+        install_signal_handlers(Arc::clone(&self.stop));
+        get_logger("daemon").info(&format!(
+            "voicetype {} ready (provider={})",
+            crate::VERSION,
+            cfg.stt.provider
+        ));
+        while !self.stop.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        self.shutdown();
+        0
+    }
+
+    /// Stop the daemon.
+    pub fn shutdown(&mut self) {
+        get_logger("daemon").info("shutting down");
+        self.control.stop();
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .dispatcher
+            .shutdown();
+    }
+}
+
+impl DaemonState {
     /// `profile` → list; `profile next` → cycle; `profile <name>` → switch.
     pub fn profile_command(&mut self, arg: &str) -> String {
         if arg.is_empty() {
@@ -287,50 +343,29 @@ impl Daemon {
             setup_logging(&cfg.log_level, None);
         }
     }
-
-    /// Run the daemon until it is stopped.
-    pub fn run(&mut self) -> i32 {
-        let cfg = self.manager.get();
-        if cfg.stt.provider == "google_free" {
-            get_logger("daemon").warning(
-                "privacy: provider 'google_free' sends your audio to Google servers. \
-                 Use provider = \"vosk\" or \"whisper\" for fully offline operation.",
-            );
-        }
-        if let Err(e) = self.control.start() {
-            get_logger("daemon").error(&format!("cannot start the control socket: {e}"));
-            return 1;
-        }
-        install_signal_handlers(Arc::clone(&self.stop));
-        get_logger("daemon").info(&format!(
-            "voicetype {} ready (provider={})",
-            crate::VERSION,
-            cfg.stt.provider
-        ));
-        while !self.stop.load(Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        self.shutdown();
-        0
-    }
-
-    /// Stop the daemon.
-    pub fn shutdown(&mut self) {
-        get_logger("daemon").info("shutting down");
-        self.control.stop();
-        self.dispatcher.shutdown();
-    }
 }
 
 /// The command handler of the control socket.
-fn handle_command_of(dispatcher: Arc<Dispatcher>, cmd: &str) -> String {
+///
+/// The commands are the ones the original answers: `toggle`, `start`,
+/// `stop`, `cancel`, `status`, `reload`, `profile` and `quit`.
+fn handle_command(state: &Arc<Mutex<DaemonState>>, stop: &Arc<AtomicBool>, cmd: &str) -> String {
+    let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+    let dispatcher = Arc::clone(&guard.dispatcher);
     match cmd {
         "toggle" => dispatcher.toggle(),
         "start" => dispatcher.start(),
         "stop" => dispatcher.stop(),
         "cancel" => dispatcher.cancel(),
         "status" => format!("ok {} version={}", dispatcher.status(), crate::VERSION),
-        "quit" => "ok bye".into(),
+        "reload" => guard.reload(),
+        cmd if cmd == "profile" || cmd.starts_with("profile ") => {
+            guard.profile_command(cmd["profile".len()..].trim())
+        }
+        "quit" => {
+            stop.store(true, Ordering::SeqCst);
+            "ok bye".into()
+        }
         _ => "error unknown command".into(),
     }
 }
