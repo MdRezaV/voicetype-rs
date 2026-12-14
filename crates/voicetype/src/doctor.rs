@@ -301,11 +301,23 @@ pub fn run_checks() -> Vec<Check> {
                 .unwrap_or_else(|| "the mouse has not moved yet".to_string());
             out.push(Check::optional("card follows the mouse", true, &position));
         }
-        None => out.push(Check::optional(
-            "card follows the mouse",
-            false,
-            "the compositor does not say where the mouse is",
-        )),
+        None => {
+            // The name of the service belongs to the daemon: when it is taken,
+            // the daemon is the one that watches the mouse.
+            let daemon = crate::control::send_command("status", None, 3.0);
+            match daemon {
+                Ok(reply) => out.push(Check::optional(
+                    "card follows the mouse",
+                    true,
+                    &format!("the daemon watches the mouse ({reply})"),
+                )),
+                Err(e) => out.push(Check::optional(
+                    "card follows the mouse",
+                    false,
+                    &format!("the compositor does not say where the mouse is ({e})"),
+                )),
+            }
+        }
     }
     out
 }

@@ -67,12 +67,20 @@ pub struct PointerWatch {
 
 impl PointerWatch {
     /// Start listening for the mouse; `None` when the compositor will not say.
+    ///
+    /// The name of the service belongs to the daemon: when it is taken, the
+    /// daemon is the one that watches the mouse and this returns `None`.
     pub fn new() -> Option<PointerWatch> {
         let connection = Connection::session().ok()?;
         let position = Arc::new(Mutex::new(None));
         let interface = PointerInterface {
             position: Arc::clone(&position),
         };
+        // The name of the service belongs to the daemon: when it is taken, the
+        // daemon is the one that watches the mouse and this returns `None`.
+        if name_is_taken(&connection) {
+            return None;
+        }
         connection.request_name(SERVICE).ok()?;
         connection.object_server().at(PATH, interface).ok()?;
         let watch = PointerWatch {
@@ -122,6 +130,22 @@ impl PointerWatch {
             .map_err(|e| format!("the script of the compositor did not start: {e}"))?;
         Ok(())
     }
+}
+
+/// Does somebody else own the name of the service?
+fn name_is_taken(connection: &Connection) -> bool {
+    let Ok(proxy) = zbus::blocking::Proxy::new(
+        connection,
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+    ) else {
+        return false;
+    };
+    let Ok(reply) = proxy.call_method("NameHasOwner", &SERVICE) else {
+        return false;
+    };
+    reply.body().deserialize::<bool>().unwrap_or(false)
 }
 
 /// The script of the compositor, as it is written to the disk.
