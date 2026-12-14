@@ -36,11 +36,16 @@ pub enum Command {
     },
     /// Sign in with ChatGPT.
     Login {
-        /// A cURL copied from the browser, used instead of the Codex CLI.
+        /// A cURL copied from the browser, used instead of the sign-in of
+        /// VoiceType.
         curl: Option<String>,
     },
     /// Sign out of ChatGPT.
     Logout,
+    /// The ways in that the Codex CLI offers.
+    Codex {
+        action: String,
+    },
     /// Transcribe an audio file — the bridge for the other programs.
     Transcribe {
         input: String,
@@ -55,7 +60,7 @@ pub enum Command {
 }
 
 /// The usage text of the original.
-pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate,login,logout,transcribe} ...";
+pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate,login,logout,codex,transcribe} ...";
 
 /// The help text of the original.
 pub const HELP: &str = "Voice-to-text overlay daemon (Persian-first)";
@@ -102,6 +107,13 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
             Ok(Command::Login { curl })
         }
         "logout" => Ok(Command::Logout),
+        "codex" => {
+            let action = args.next().cloned().unwrap_or_default();
+            if let Some(extra) = args.next() {
+                return Err(format!("unrecognized arguments: {extra}"));
+            }
+            Ok(Command::Codex { action })
+        }
         "net-test" => {
             let mut url = None;
             let mut proxy = None;
@@ -270,6 +282,7 @@ pub fn main(argv: &[String]) -> i32 {
         }
         Command::Login { curl } => login(curl.as_deref()),
         Command::Logout => logout(),
+        Command::Codex { action } => codex_command(&action),
         Command::Doctor => {
             let (text, code) = crate::doctor::report(&crate::doctor::run_checks());
             println!("{text}");
@@ -538,6 +551,8 @@ fn models_command(action: &str, name: Option<String>, sha256: Option<String>) ->
 /// The second way in is for the people who prefer the session of their
 /// browser: a request of `chatgpt.com` copied as a cURL carries the token,
 /// the account and the cookies.
+///
+/// The third way in is the Codex CLI: `voicetype codex login`.
 fn login(curl: Option<&str>) -> i32 {
     use crate::stt::session;
 
@@ -594,7 +609,68 @@ fn logout() -> i32 {
     } else {
         println!("there was no ChatGPT session of VoiceType");
     }
+    let codex = session::codex_auth_file();
+    if codex.exists() {
+        println!(
+            "the session of the Codex CLI ({}) is left alone — `codex logout` removes it",
+            codex.display()
+        );
+    }
     0
+}
+
+/// `voicetype codex <action>` — the ways in that the Codex CLI offers.
+///
+/// * `login` — the Codex CLI opens the page of the sign-in in the browser and
+///   VoiceType takes a copy of the session it writes.
+/// * `refresh` — the session of the Codex CLI is renewed and copied again.
+///
+/// The session of the CLI is never changed: `codex logout` removes it.
+fn codex_command(action: &str) -> i32 {
+    use crate::stt::codex;
+    use crate::stt::session;
+
+    match action {
+        "login" => match codex::sign_in(|url| {
+            println!("the browser is opening the page of the sign-in: {url}");
+            open_in_browser(url);
+        }) {
+            Ok(credentials) => {
+                println!(
+                    "signed in with ChatGPT — the account {} is ready (the session is in {})",
+                    short_account(&credentials.account_id),
+                    session::session_file().display()
+                );
+                0
+            }
+            Err(e) => {
+                eprintln!("voicetype: {e}");
+                2
+            }
+        },
+        "refresh" => match codex::refresh() {
+            Ok(credentials) => {
+                println!(
+                    "the session was renewed — the account {} is ready",
+                    short_account(&credentials.account_id)
+                );
+                0
+            }
+            Err(e) => {
+                eprintln!("voicetype: {e}");
+                2
+            }
+        },
+        "" => {
+            println!("usage: voicetype codex {{login,refresh}}");
+            2
+        }
+        other => {
+            eprintln!("voicetype: unknown action: {other}");
+            println!("usage: voicetype codex {{login,refresh}}");
+            2
+        }
+    }
 }
 
 /// The first part of an account id, the way a person reads it.

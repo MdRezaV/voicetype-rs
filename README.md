@@ -44,17 +44,35 @@ voicetype login        # sign in with ChatGPT
 voicetype logout       # sign out
 ```
 
-The sign-in is VoiceType's own: it opens the page of ChatGPT in the browser,
-the user signs in there, and the session comes back to the daemon through a
-callback on `127.0.0.1`.  The session is kept in
-`~/.config/voicetype/chatgpt.json` (mode 0600) and is renewed by itself.
+There are three ways in, and every one of them is the user's own sign-in —
+no API key, no account of your own:
 
-The page of the sign-in is printed as well, so it can be opened by hand.  A
-request of `chatgpt.com` copied as a cURL is the other way in:
+1. **the browser.**  `voicetype login` opens the page of the sign-in in the
+   browser, the user signs in there with their ChatGPT account, and the
+   session comes back to VoiceType through a callback on `127.0.0.1`.  The
+   session is kept in `~/.config/voicetype/chatgpt.json` (mode 0600) and is
+   renewed by itself.  The page of the sign-in is printed as well, so it can
+   be opened by hand.
 
-```sh
-voicetype login --curl ~/curl
-```
+2. **the session of the browser.**  A request of `chatgpt.com` copied as a
+   cURL out of the developer tools carries the token, the account and the
+   cookies of the browser — the way
+   [gpt-transcription](https://github.com/SergeyStepanenko/gpt-transcription)
+   does it:
+
+   ```sh
+   voicetype login --curl ~/curl
+   ```
+
+   Open `chatgpt.com` in the browser, open the developer tools, pick any
+   request of `https://chatgpt.com/backend-api`, copy it as cURL and save it in
+   a file.
+
+3. **the Codex CLI.**  `voicetype codex login` lets the Codex CLI sign in —
+   it opens the page of the sign-in in the browser — and VoiceType takes a
+   copy of the session it writes.  `voicetype codex refresh` takes the
+   session of the CLI again, without a sign-in.  The session of the CLI is
+   never changed: `codex logout` removes it.
 
 > The endpoint is private and undocumented: it belongs to the ChatGPT
 > desktop app, it can change, and it is not the platform API.  The
