@@ -453,10 +453,16 @@ impl Dispatcher {
         };
         for tick in ticks {
             let mut silence = self.silence.lock().unwrap_or_else(|e| e.into_inner());
+            let was_armed = silence.armed;
             if silence.feed(tick) {
                 stop_reason = Some("silence");
                 get_logger("dispatcher").info(&format!(
                     "auto-stop (silence): the room is at {:.5}, the threshold was {:.5}",
+                    silence.floor, silence.threshold
+                ));
+            } else if !was_armed && silence.armed {
+                get_logger("dispatcher").info(&format!(
+                    "the detector heard speech: the room is at {:.5}, the threshold is {:.5}",
                     silence.floor, silence.threshold
                 ));
             }

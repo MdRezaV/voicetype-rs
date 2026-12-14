@@ -567,8 +567,9 @@ fn monitor_named(name: &str) -> Option<gtk4::gdk::Monitor> {
 /// is the same one GDK gives for its monitors ("HDMI-A-1" and the like), so the
 /// two can be matched.
 ///
-/// The card only moves when the mouse stays on the other screen for a moment,
-/// so that a quick move across the border does not make it jump.
+/// The card goes to the screen of the mouse at once when it comes up.  Later it
+/// only moves when the mouse stays on the other screen for a moment, so that a
+/// quick move across the border does not make it jump.
 fn follow_the_mouse(window: &gtk4::Window, state: &Arc<Mutex<GtkState>>) {
     let Some(mut watch) = crate::pointer::PointerWatch::new() else {
         crate::log::get_logger("overlay")
@@ -582,8 +583,9 @@ fn follow_the_mouse(window: &gtk4::Window, state: &Arc<Mutex<GtkState>>) {
 
     let window = window.clone();
     let state = Arc::clone(state);
-    // The screen the mouse was on, and how long it has been there.
-    let seen = Rc::new(RefCell::new((String::new(), 0u32)));
+    // The screen the mouse was on, how long it has been there, and whether the
+    // card has already been placed.
+    let seen = Rc::new(RefCell::new((String::new(), 0u32, false)));
     let seen_timer = Rc::clone(&seen);
     glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
         // Only while the card is on screen.
@@ -592,6 +594,11 @@ fn follow_the_mouse(window: &gtk4::Window, state: &Arc<Mutex<GtkState>>) {
             guard.mode == "hidden"
         };
         if hidden {
+            // The next time the card comes up it is placed again.
+            let mut seen = seen_timer.borrow_mut();
+            seen.0.clear();
+            seen.1 = 0;
+            seen.2 = false;
             return glib::ControlFlow::Continue;
         }
         let Some(name) = watch.output_under_pointer() else {
@@ -605,9 +612,11 @@ fn follow_the_mouse(window: &gtk4::Window, state: &Arc<Mutex<GtkState>>) {
                 seen.0 = name.clone();
                 seen.1 = 1;
             }
-            if seen.1 < 2 {
+            // The first time the card is placed there is no waiting.
+            if seen.2 && seen.1 < 2 {
                 return glib::ControlFlow::Continue;
             }
+            seen.2 = true;
         }
         let Some(monitor) = monitor_named(&name) else {
             return glib::ControlFlow::Continue;
