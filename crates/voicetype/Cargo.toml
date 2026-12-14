@@ -31,7 +31,7 @@ sha2 = "0.10"
 hex = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 tempfile = "3"
-alsa = "0.9"
+alsa = "0.12"
 gtk4 = "0.11"
 gtk4-layer-shell = "0.9"
 cairo-rs = "0.22"
