@@ -19,32 +19,44 @@ pub fn client_commands() -> Vec<&'static str> {
 pub enum Command {
     Run,
     Client(String),
-    Profile(Option<String>),
-    Doctor,
+    Profile {
+        name: Option<String>,
+        help: bool,
+    },
+    Doctor {
+        help: bool,
+    },
     NetTest {
         url: Option<String>,
         proxy: Option<String>,
+        help: bool,
     },
     Config {
         action: String,
         repair: bool,
+        help: bool,
     },
     Models {
         action: String,
         name: Option<String>,
         sha256: Option<String>,
+        help: bool,
     },
     /// Sign in with ChatGPT.
     Login {
         /// A cURL copied from the browser, used instead of the sign-in of
         /// VoiceType.
         curl: Option<String>,
+        /// The help of the ways in.
+        help: bool,
     },
     /// Sign out of ChatGPT.
     Logout,
     /// The ways in that the Codex CLI offers.
     Codex {
         action: String,
+        /// The help of the ways in.
+        help: bool,
     },
     /// Transcribe an audio file — the bridge for the other programs.
     Transcribe {
@@ -53,10 +65,13 @@ pub enum Command {
         language: Option<String>,
         provider: Option<String>,
         model: Option<String>,
+        help: bool,
     },
     Translate(String),
     Version,
     Help,
+    /// The help of one command.
+    CommandHelp(String),
 }
 
 /// The usage text of the original.
@@ -65,33 +80,209 @@ pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,sto
 /// The help text of the original.
 pub const HELP: &str = "Voice-to-text overlay daemon (Persian-first)";
 
+/// What every command of VoiceType does.
+pub const COMMAND_HELP: &str = "\
+the daemon:
+  run               the daemon itself
+  toggle            start and stop the recording
+  start, stop       one side of it
+  cancel            throw the recording away
+  status            what the daemon is doing
+  reload            read the configuration again
+  quit              stop the daemon
+  profile <name>    the settings of a profile
+
+the tools:
+  doctor            what the machine is missing
+  net-test          whether the network is any good
+  config <action>   path | init | check
+  models <action>   list | install
+  translate <text>  translate a text
+
+the sign-in of ChatGPT:
+  login             sign in — `voicetype login --help` says how
+  logout            forget the session of VoiceType
+  codex <action>    the ways in of the Codex CLI — `voicetype codex --help` says how
+
+the bridge for the other programs:
+  transcribe --input <file> --output <file> [--language <code>] [--provider <name>]
+";
+
+/// The help of the ways in.
+pub const LOGIN_HELP: &str = "\
+Three ways to sign in with ChatGPT.  Every one of them is your own sign-in:
+no API key, no account of your own.
+
+  voicetype login                VoiceType opens the page of the sign-in in the
+                                 browser, you sign in there, and the session
+                                 comes back to VoiceType, which keeps it and
+                                 renews it by itself.
+
+  voicetype login --curl <file>  A request of chatgpt.com copied as a cURL out
+                                 of the developer tools of the browser: it
+                                 carries the token, the account and the
+                                 cookies of the browser.
+
+  voicetype codex login          The Codex CLI signs in — it opens the page of
+                                 the sign-in in the browser — and VoiceType
+                                 takes a copy of the session it writes.
+
+  voicetype logout               Forget the session of VoiceType.  The session
+                                 of the Codex CLI is left alone.
+";
+
+/// The help of the ways in that the Codex CLI offers.
+pub const CODEX_HELP: &str = "\
+The ways in that the Codex CLI offers.
+
+  voicetype codex login     The Codex CLI opens the page of the sign-in in the
+                            browser, you sign in there, and VoiceType takes a
+                            copy of the session it writes to
+                            $CODEX_HOME/auth.json.
+
+  voicetype codex refresh   Take the session of the Codex CLI again, without a
+                            sign-in.
+
+The session of the CLI is only ever read, never changed: `codex logout` removes
+it, and `voicetype logout` only forgets the copy of VoiceType.
+";
+
+/// The help of the checklist of the machine.
+pub const DOCTOR_HELP: &str = "\
+What the machine is missing: the microphone, the tools, the sign-in.
+
+  voicetype doctor
+";
+
+/// The help of the test of the network.
+pub const NET_TEST_HELP: &str = "\
+Whether the network is any good.
+
+  voicetype net-test [--url <address>] [--proxy <proxy>]
+";
+
+/// The help of the configuration.
+pub const CONFIG_HELP: &str = "\
+The configuration file.
+
+  voicetype config path              where the file is
+  voicetype config init              write a file with the defaults
+  voicetype config init --repair     write the keys that are missing
+  voicetype config check             whether the file is good
+";
+
+/// The help of the models.
+pub const MODELS_HELP: &str = "\
+The models of the offline speech-to-text.
+
+  voicetype models list
+  voicetype models install <name> [--sha256 <hash>]
+";
+
+/// The help of the transcription of a file.
+pub const TRANSCRIBE_HELP: &str = "\
+Transcribe an audio file — the bridge for the other programs.
+
+  voicetype transcribe --input <file> --output <file>
+                       [--language <code>] [--provider <name>] [--model <name>]
+";
+
+/// The help of the profiles.
+pub const PROFILE_HELP: &str = "\
+The settings of a profile.
+
+  voicetype profile <name>    the settings of the profile
+";
+
+/// The help of one command.
+pub fn help_of(name: &str) -> &'static str {
+    match name {
+        "run" => "The daemon itself: the microphone, the card, the injection.\n\n  voicetype run\n",
+        "toggle" => "Start and stop the recording.\n\n  voicetype toggle\n",
+        "start" => "Start the recording.\n\n  voicetype start\n",
+        "stop" => "Stop the recording and transcribe it.\n\n  voicetype stop\n",
+        "cancel" => "Throw the recording away.\n\n  voicetype cancel\n",
+        "status" => "What the daemon is doing.\n\n  voicetype status\n",
+        "reload" => "Read the configuration again.\n\n  voicetype reload\n",
+        "quit" => "Stop the daemon.\n\n  voicetype quit\n",
+        "logout" => "Forget the session of ChatGPT.  The session of the Codex CLI is left alone.\n\n  voicetype logout\n",
+        "translate" => "Translate a text.\n\n  voicetype translate <text>\n",
+        "doctor" => DOCTOR_HELP,
+        "net-test" => NET_TEST_HELP,
+        "config" => CONFIG_HELP,
+        "models" => MODELS_HELP,
+        "transcribe" => TRANSCRIBE_HELP,
+        "profile" => PROFILE_HELP,
+        "login" => LOGIN_HELP,
+        "codex" => CODEX_HELP,
+        _ => "",
+    }
+}
+
+/// A command that takes nothing: a help flag gives the help of the command.
+fn simple(name: &str, args: &[String]) -> Command {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        return Command::CommandHelp(name.to_string());
+    }
+    match name {
+        "run" => Command::Run,
+        "logout" => Command::Logout,
+        other => Command::Client(other.to_string()),
+    }
+}
+
 /// Parse the arguments of the command line.
 pub fn parse_args(argv: &[String]) -> Result<Command, String> {
     let mut args = argv.iter();
     let Some(first) = args.next() else {
         return Err(USAGE.to_string());
     };
+    let rest: Vec<String> = args.cloned().collect();
+    let mut args = rest.iter();
     match first.as_str() {
         "--version" => Ok(Command::Version),
         "-h" | "--help" => Ok(Command::Help),
-        "run" => Ok(Command::Run),
-        "toggle" => Ok(Command::Client("toggle".into())),
-        "start" => Ok(Command::Client("start".into())),
-        "stop" => Ok(Command::Client("stop".into())),
-        "cancel" => Ok(Command::Client("cancel".into())),
-        "status" => Ok(Command::Client("status".into())),
-        "reload" => Ok(Command::Client("reload".into())),
-        "quit" => Ok(Command::Client("quit".into())),
+        "run" => Ok(simple("run", &rest)),
+        "toggle" => Ok(simple("toggle", &rest)),
+        "start" => Ok(simple("start", &rest)),
+        "stop" => Ok(simple("stop", &rest)),
+        "cancel" => Ok(simple("cancel", &rest)),
+        "status" => Ok(simple("status", &rest)),
+        "reload" => Ok(simple("reload", &rest)),
+        "quit" => Ok(simple("quit", &rest)),
         "profile" => {
-            let name = args.next().cloned();
-            if let Some(extra) = args.next() {
-                return Err(format!("unrecognized arguments: {extra}"));
+            let mut name = None;
+            let mut help = false;
+            let rest: Vec<&String> = args.collect();
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "-h" | "--help" => help = true,
+                    other => {
+                        if name.is_some() {
+                            return Err(format!("unrecognized arguments: {other}"));
+                        }
+                        name = Some(other.to_string());
+                    }
+                }
+                index += 1;
             }
-            Ok(Command::Profile(name))
+            Ok(Command::Profile { name, help })
         }
-        "doctor" => Ok(Command::Doctor),
+        "doctor" => {
+            let mut help = false;
+            let rest: Vec<&String> = args.collect();
+            for arg in rest {
+                match arg.as_str() {
+                    "-h" | "--help" => help = true,
+                    other => return Err(format!("unrecognized arguments: {other}")),
+                }
+            }
+            Ok(Command::Doctor { help })
+        }
         "login" => {
             let mut curl = None;
+            let mut help = false;
             let rest: Vec<&String> = args.collect();
             let mut index = 0;
             while index < rest.len() {
@@ -100,23 +291,37 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
                         index += 1;
                         curl = rest.get(index).map(|s| s.to_string());
                     }
+                    "-h" | "--help" => help = true,
                     other => return Err(format!("unrecognized arguments: {other}")),
                 }
                 index += 1;
             }
-            Ok(Command::Login { curl })
+            Ok(Command::Login { curl, help })
         }
-        "logout" => Ok(Command::Logout),
+        "logout" => Ok(simple("logout", &rest)),
         "codex" => {
-            let action = args.next().cloned().unwrap_or_default();
-            if let Some(extra) = args.next() {
-                return Err(format!("unrecognized arguments: {extra}"));
+            let mut action = String::new();
+            let mut help = false;
+            let rest: Vec<&String> = args.collect();
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "-h" | "--help" => help = true,
+                    other => {
+                        if !action.is_empty() {
+                            return Err(format!("unrecognized arguments: {other}"));
+                        }
+                        action = other.to_string();
+                    }
+                }
+                index += 1;
             }
-            Ok(Command::Codex { action })
+            Ok(Command::Codex { action, help })
         }
         "net-test" => {
             let mut url = None;
             let mut proxy = None;
+            let mut help = false;
             let rest: Vec<&String> = args.collect();
             let mut index = 0;
             while index < rest.len() {
@@ -129,18 +334,28 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
                         index += 1;
                         proxy = rest.get(index).map(|s| s.to_string());
                     }
+                    "-h" | "--help" => help = true,
                     other => return Err(format!("unrecognized arguments: {other}")),
                 }
                 index += 1;
             }
-            Ok(Command::NetTest { url, proxy })
+            Ok(Command::NetTest { url, proxy, help })
         }
         "config" => {
-            let action = args
-                .next()
-                .cloned()
-                .ok_or_else(|| "the following arguments are required: action".to_string())?;
-            if !["init", "path", "check"].contains(&action.as_str()) {
+            let mut help = false;
+            #[allow(unused_mut)]
+            let first = args.next().cloned();
+            if matches!(first.as_deref(), Some("-h") | Some("--help")) {
+                help = true;
+            }
+            let action = if help {
+                "help".to_string()
+            } else {
+                first.ok_or_else(|| {
+                    "the following arguments are required: action".to_string()
+                })?
+            };
+            if !help && !["init", "path", "check"].contains(&action.as_str()) {
                 return Err(format!(
                     "argument action: invalid choice: '{action}' (choose from 'init', 'path', 'check')"
                 ));
@@ -151,18 +366,27 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
             while index < rest.len() {
                 match rest[index].as_str() {
                     "--repair" => repair = true,
+                    "-h" | "--help" => help = true,
                     other => return Err(format!("unrecognized arguments: {other}")),
                 }
                 index += 1;
             }
-            Ok(Command::Config { action, repair })
+            Ok(Command::Config { action, repair, help })
         }
         "models" => {
-            let action = args
-                .next()
-                .cloned()
-                .ok_or_else(|| "the following arguments are required: action".to_string())?;
-            if !["list", "install"].contains(&action.as_str()) {
+            let mut help = false;
+            let first = args.next().cloned();
+            if matches!(first.as_deref(), Some("-h") | Some("--help")) {
+                help = true;
+            }
+            let action = if help {
+                "help".to_string()
+            } else {
+                first.ok_or_else(|| {
+                    "the following arguments are required: action".to_string()
+                })?
+            };
+            if !help && !["list", "install"].contains(&action.as_str()) {
                 return Err(format!(
                     "argument action: invalid choice: '{action}' (choose from 'list', 'install')"
                 ));
@@ -177,6 +401,7 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
                         index += 1;
                         sha256 = rest.get(index).map(|s| s.to_string());
                     }
+                    "-h" | "--help" => help = true,
                     other if name.is_none() && !other.starts_with("--") => {
                         name = Some(other.to_string());
                     }
@@ -184,7 +409,7 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
                 }
                 index += 1;
             }
-            Ok(Command::Models { action, name, sha256 })
+            Ok(Command::Models { action, name, sha256, help })
         }
         "transcribe" => {
             let mut input = None;
@@ -192,6 +417,7 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
             let mut language = None;
             let mut provider = None;
             let mut model = None;
+            let mut help = false;
             let rest: Vec<&String> = args.collect();
             let mut index = 0;
             while index < rest.len() {
@@ -216,11 +442,23 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
                         index += 1;
                         model = rest.get(index).map(|s| s.to_string());
                     }
+                    "-h" | "--help" => help = true,
                     other => return Err(format!("unrecognized arguments: {other}")),
                 }
                 index += 1;
             }
-            let input = input.ok_or_else(|| "the following arguments are required: --input".to_string())?;
+            if help {
+                return Ok(Command::Transcribe {
+                    input: String::new(),
+                    output: String::new(),
+                    language: None,
+                    provider: None,
+                    model: None,
+                    help: true,
+                });
+            }
+            let input =
+                input.ok_or_else(|| "the following arguments are required: --input".to_string())?;
             let output =
                 output.ok_or_else(|| "the following arguments are required: --output".to_string())?;
             Ok(Command::Transcribe {
@@ -229,12 +467,17 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
                 language,
                 provider,
                 model,
+                help,
             })
         }
         "translate" => {
-            let text = args
-                .next()
-                .cloned()
+            let rest: Vec<&String> = args.collect();
+            if rest.iter().any(|a| a.as_str() == "-h" || a.as_str() == "--help") {
+                return Ok(Command::CommandHelp("translate".into()));
+            }
+            let text = rest
+                .first()
+                .map(|s| (*s).clone())
                 .ok_or_else(|| "the following arguments are required: text".to_string())?;
             Ok(Command::Translate(text))
         }
@@ -259,7 +502,11 @@ pub fn main(argv: &[String]) -> i32 {
             0
         }
         Command::Help => {
-            println!("{USAGE}\n\n{HELP}");
+            println!("{USAGE}\n\n{HELP}\n\n{COMMAND_HELP}");
+            0
+        }
+        Command::CommandHelp(name) => {
+            println!("{}", help_of(&name));
             0
         }
         Command::Run => {
@@ -273,28 +520,71 @@ pub fn main(argv: &[String]) -> i32 {
             }
         }
         Command::Client(cmd) => client(&cmd),
-        Command::Profile(name) => {
+        Command::Profile { name, help } => {
+            if help {
+                println!("{PROFILE_HELP}");
+                return 0;
+            }
             let cmd = match name {
                 Some(name) => format!("profile {name}"),
                 None => "profile".to_string(),
             };
             client(&cmd)
         }
-        Command::Login { curl } => login(curl.as_deref()),
+        Command::Login { curl, help } => {
+            if help {
+                println!("{LOGIN_HELP}");
+                return 0;
+            }
+            login(curl.as_deref())
+        }
         Command::Logout => logout(),
-        Command::Codex { action } => codex_command(&action),
-        Command::Doctor => {
+        Command::Codex { action, help } => {
+            if help {
+                println!("{CODEX_HELP}");
+                return 0;
+            }
+            codex_command(&action)
+        }
+        Command::Doctor { help } => {
+            if help {
+                println!("{DOCTOR_HELP}");
+                return 0;
+            }
             let (text, code) = crate::doctor::report(&crate::doctor::run_checks());
             println!("{text}");
             code
         }
-        Command::NetTest { url, proxy } => net_test(url, proxy),
-        Command::Config { action, repair } => config_command(&action, repair),
+        Command::NetTest { url, proxy, help } => {
+            if help {
+                println!("{NET_TEST_HELP}");
+                return 0;
+            }
+            net_test(url, proxy)
+        }
+        Command::Config {
+            action,
+            repair,
+            help,
+        } => {
+            if help {
+                println!("{CONFIG_HELP}");
+                return 0;
+            }
+            config_command(&action, repair)
+        }
         Command::Models {
             action,
             name,
             sha256,
-        } => models_command(&action, name, sha256),
+            help,
+        } => {
+            if help {
+                println!("{MODELS_HELP}");
+                return 0;
+            }
+            models_command(&action, name, sha256)
+        }
         Command::Translate(text) => translate_command(&text),
         Command::Transcribe {
             input,
@@ -302,12 +592,14 @@ pub fn main(argv: &[String]) -> i32 {
             language,
             provider,
             model,
-        } => transcribe_command(
+            help,
+        } => transcribe_command_help(
             &input,
             &output,
             language.as_deref(),
             provider.as_deref(),
             model.as_deref(),
+            help,
         ),
     }
 }
@@ -317,6 +609,22 @@ pub fn main(argv: &[String]) -> i32 {
 /// This is the door for the other programs: the whole engine of VoiceType —
 /// the provider, the Persian post-processing — without the daemon, the
 /// overlay and the recorder.
+fn transcribe_command_help(
+    input: &str,
+    output: &str,
+    language: Option<&str>,
+    provider: Option<&str>,
+    model: Option<&str>,
+    help: bool,
+) -> i32 {
+    if help {
+        println!("{TRANSCRIBE_HELP}");
+        return 0;
+    }
+    transcribe_command(input, output, language, provider, model)
+}
+
+/// `voicetype transcribe` — transcribe an audio file.
 fn transcribe_command(
     input: &str,
     output: &str,

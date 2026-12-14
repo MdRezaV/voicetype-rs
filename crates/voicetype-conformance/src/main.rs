@@ -1004,8 +1004,8 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                     "cmd": match &command {
                         voicetype::cli::Command::Run => "run",
                         voicetype::cli::Command::Client(cmd) => cmd,
-                        voicetype::cli::Command::Profile(_) => "profile",
-                        voicetype::cli::Command::Doctor => "doctor",
+                        voicetype::cli::Command::Profile { .. } => "profile",
+                        voicetype::cli::Command::Doctor { .. } => "doctor",
                         voicetype::cli::Command::NetTest { .. } => "net-test",
                         voicetype::cli::Command::Config { .. } => "config",
                         voicetype::cli::Command::Models { .. } => "models",
@@ -1016,9 +1016,10 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                         voicetype::cli::Command::Transcribe { .. } => "transcribe",
                         voicetype::cli::Command::Version => "version",
                         voicetype::cli::Command::Help => "help",
+                        voicetype::cli::Command::CommandHelp(_) => "help",
                     },
                     "name": match &command {
-                        voicetype::cli::Command::Profile(name) => name.clone(),
+                        voicetype::cli::Command::Profile { name, .. } => name.clone(),
                         voicetype::cli::Command::Models { name, .. } => name.clone(),
                         _ => None,
                     },
