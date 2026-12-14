@@ -27,7 +27,7 @@ regex = { workspace = true }
 unicode-normalization = { workspace = true }
 libc = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking", "gzip"] }
-sha2 = "0.10"
+sha2 = "0.11"
 hex = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 tempfile = "3"
