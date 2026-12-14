@@ -71,6 +71,13 @@ jobs:
             libcairo2-dev \
             libasound2-dev
 
+      - name: Install the packages the oracle needs
+        # The language tables of the oracle come from googletrans.  Only that
+        # one is installed: the services of the fallback chain are the part
+        # the port answers differently, and the harness compares that
+        # difference against a machine without them.
+        run: python3 -m pip install --upgrade pip googletrans
+
       - name: Clone the Python original — the oracle of the harness
         # Pinned to the commit the port was last verified against.  Bump it
         # when the upstream moves, and fix whatever the harness reports.

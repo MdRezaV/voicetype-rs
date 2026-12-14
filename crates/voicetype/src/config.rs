@@ -1413,10 +1413,8 @@ pub fn parse_config(data: &BTreeMap<String, Value>) -> Result<Config, ConfigErro
     if let Some(v) = get_bool(data, "", "notify_errors")? {
         cfg.notify_errors = v;
     }
-    for (name, path) in [("log_level", "log_level")] {
-        if let Some(v) = data.get(name) {
-            check_enum_and_range(path, v)?;
-        }
+    if let Some(v) = data.get("log_level") {
+        check_enum_and_range("log_level", v)?;
     }
     match data.get("hotkey") {
         Some(Value::Table(t)) => cfg.hotkey = build_hotkey(t)?,
