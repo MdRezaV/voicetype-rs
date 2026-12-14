@@ -11,14 +11,18 @@ Three kinds of evidence, all of them runnable.
 
 ```
 $ cargo test --workspace
-running 97 tests
-test result: ok. 97 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+running 127 tests
+test result: ok. 127 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+running 4 tests
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+running 4 tests
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 running 1 test
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 ```
 
-(the second one is `overlay_smoke`, which builds the real GTK overlay and
-puts a card on the screen.)
+(127 unit tests, then `cli`, `config_default` and `overlay_smoke` — the
+last one builds the real GTK overlay and puts a card on the screen.)
 
 ### 2. The differential harness
 
@@ -84,7 +88,7 @@ Two details make the comparison exact:
 The baseline of the original itself:
 
 ```
-$ cd /mnt/127/Projects/voicetype && python3 -m pytest -q
+$ cd <the Python original> && python3 -m pytest -q
 738 passed, 1 failed
 ```
 

@@ -1,0 +1,68 @@
+name: Bug report
+description: Something does not work the way it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. `voicetype doctor` and the output of
+        `voicetype status` answer most of the questions below — please paste
+        them.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: The shortest sequence of steps that shows the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: doctor
+    attributes:
+      label: The output of `voicetype doctor`
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: version
+    attributes:
+      label: The version and the distribution
+      description: The output of `voicetype --version`, the kernel, and the desktop environment.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: The configuration
+      description: |
+        The output of `voicetype config path`, with the file itself.
+        **Redact anything personal** — a proxy can carry a password in it.
+      render: shell
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: The logs
+      description: The output of the daemon with `log_level = "DEBUG"`.
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched the existing issues and this is not one of them.
+          required: true
+        - label: I redacted the credentials, the tokens and the cookies from what I pasted above.

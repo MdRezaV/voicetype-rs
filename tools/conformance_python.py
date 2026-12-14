@@ -4,18 +4,21 @@
 Reads the same JSONL as the Rust side (`{"op": ..., "args": {...}}`) and writes
 the same JSONL results, computed with the *original* implementation.
 
-The original package is imported from `$VOICETYPE_PYTHON_ROOT`
-(default: /mnt/127/Projects/voicetype).
+The original package is imported from `$VOICETYPE_PYTHON_ROOT`, or
+from a checkout next to this repository — see `tools/original_root.py`.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
-ROOT = os.environ.get("VOICETYPE_PYTHON_ROOT", "/mnt/127/Projects/voicetype")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from original_root import require_original_root  # noqa: E402
+
+ROOT = require_original_root()
 sys.path.insert(0, ROOT)
 
 from voicetype import injector, metrics, network, text  # noqa: E402

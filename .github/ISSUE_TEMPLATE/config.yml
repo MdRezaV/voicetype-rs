@@ -1,0 +1,10 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or discussion
+    url: https://github.com/MdRezaV/voicetype-rs/discussions
+    about: Ask a question, or talk about what you are building with VoiceType.
+  - name: The Python original
+    url: https://github.com/isalehgholami/voicetype
+    about: >
+      A problem with the behaviour itself may belong to the original — this
+      repository is the Rust port of it.

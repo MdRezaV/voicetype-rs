@@ -1,0 +1,35 @@
+name: Feature request
+description: Something VoiceType could do better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do that is hard or impossible today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like to happen
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you have tried instead
+
+  - type: checkboxes
+    id: parity
+    attributes:
+      label: The parity with the original
+      options:
+        - label: >
+            The Python original has this already, and the port should behave
+            the same way.
+        - label: >
+            This is new. The port is allowed to differ from the original here,
+            and the difference should be written down in PORT_NOTES.md.

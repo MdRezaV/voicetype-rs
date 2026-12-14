@@ -1,3 +1,25 @@
+# The build directory of Cargo.
 /target
+**/*.rs.bk
+
+# Python: the tools of the differential harness.
 *.pyc
 __pycache__/
+*.egg-info/
+.venv/
+venv/
+
+# The harness writes its answers here.
+*.out
+/tmp/
+
+# The editors.
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# The local overrides of the configuration.
+config.local.toml

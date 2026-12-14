@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and publish
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            label: linux-x86_64
+          - target: aarch64-unknown-linux-gnu
+            label: linux-aarch64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev \
+            libgtk4-layer-shell-dev \
+            libpango1.0-dev \
+            libcairo2-dev \
+            libasound2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Pack the binaries
+        run: |
+          mkdir -p dist/voicetype-${{ matrix.label }}
+          cp target/${{ matrix.target }}/release/voicetype       dist/voicetype-${{ matrix.label }}/
+          cp target/${{ matrix.target }}/release/voicetype-toggle dist/voicetype-${{ matrix.label }}/
+          cp README.md LICENSE NOTICE.md dist/voicetype-${{ matrix.label }}/
+          tar -czf dist/voicetype-${{ matrix.label }}.tar.gz -C dist voicetype-${{ matrix.label }}
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/voicetype-${{ matrix.label }}.tar.gz
+          generate_release_notes: true

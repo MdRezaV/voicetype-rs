@@ -7,10 +7,14 @@ identical by construction.
 
 from __future__ import annotations
 
-import os
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.environ.get("VOICETYPE_PYTHON_ROOT", "/mnt/127/Projects/voicetype"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from original_root import require_original_root  # noqa: E402
+
+sys.path.insert(0, require_original_root())
 
 from voicetype.ui import theme  # noqa: E402
 

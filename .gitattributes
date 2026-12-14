@@ -1,0 +1,26 @@
+# Normalise the line endings: the repository stores LF, Git checks
+# out LF on every platform.
+* text=auto eol=lf
+
+*.rs   text diff=rust
+*.py   text diff=python
+*.toml text
+*.md   text
+*.json text
+*.jsonl text
+*.sh   text eol=lf
+*.yml  text
+*.yaml text
+
+# The generated tables are written by the generators in tools/ and are never
+# edited by hand.
+crates/voicetype/src/unicode/tables.rs          linguist-generated
+crates/voicetype/src/ui/theme_palettes.rs        linguist-generated
+crates/voicetype/src/translate/language_tables.rs linguist-generated
+crates/voicetype/src/hotkey/key_codes.rs         linguist-generated
+tools/cases.jsonl                                linguist-generated
+
+# The binaries and the data of the repository.
+*.png binary
+*.jpg binary
+*.wav binary
