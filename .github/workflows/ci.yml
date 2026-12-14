@@ -107,7 +107,7 @@ jobs:
             libcairo2-dev \
             libasound2-dev
 
-      - uses: dtolnay/rust-toolchain@1.93.0
+      - uses: dtolnay/rust-toolchain@1.120.0
 
       - uses: Swatinem/rust-cache@v2
 
