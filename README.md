@@ -44,31 +44,43 @@ voicetype login        # sign in with ChatGPT
 voicetype logout       # sign out
 ```
 
-There are three ways in, and `voicetype login` takes the first one that
-works:
+The sign-in is VoiceType's own: it opens the page of ChatGPT in the browser,
+the user signs in there, and the session comes back to the daemon through a
+callback on `127.0.0.1`.  The session is kept in
+`~/.config/voicetype/chatgpt.json` (mode 0600) and is renewed by itself.
 
-1. **the session is already there.**  The Codex CLI keeps the ChatGPT
-   session in `~/.codex/auth.json`; VoiceType uses it as it is and copies
-   it into its own configuration directory.  Nothing to do.
-2. **the Codex CLI is installed** (`npm install -g @openai/codex`).
-   `voicetype login` starts it, opens the page of the sign-in in the
-   browser and waits for it.
-3. **no Codex CLI.**  Copy a request of the browser and hand it over:
+The page of the sign-in is printed as well, so it can be opened by hand.  A
+request of `chatgpt.com` copied as a cURL is the other way in:
 
-   ```sh
-   voicetype login --curl ~/curl
-   ```
-
-   Open `chatgpt.com` in the browser, open the developer tools, pick any
-   request of `https://chatgpt.com/backend-api`, copy it as cURL and save
-   it in a file.  The token, the account and the cookies are taken from it.
-
-The session is renewed by itself as long as the Codex CLI is installed.
+```sh
+voicetype login --curl ~/curl
+```
 
 > The endpoint is private and undocumented: it belongs to the ChatGPT
 > desktop app, it can change, and it is not the platform API.  The
 > `google_free`, `google_cloud`, `vosk` and `whisper` providers are all
 > still there.
+
+## The card and the mouse
+
+The card follows the mouse: it moves to the monitor the mouse is on, so it
+shows up on the screen you are looking at.  Turn it off with
+
+```toml
+[overlay]
+follow_mouse = false
+```
+
+GDK cannot see the pointer on Wayland, so the daemon asks the X server of the
+session (XWayland) where the pointer is and which screen it is on.  In a
+session without an X server the card stays where it is.
+
+## The end of the recording
+
+The recording ends on its own when you stop talking: the silence that follows
+the speech has to last `stt.silence_threshold_seconds` (three seconds by
+default).  The noise floor of the room is followed while it listens, so the
+recording also ends when the room gets louder while you talk.
 
 ## Running
 

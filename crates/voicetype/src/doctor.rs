@@ -291,6 +291,29 @@ pub fn run_checks() -> Vec<Check> {
         Ok(reply) => out.push(Check::optional("daemon running", true, &reply)),
         Err(e) => out.push(Check::optional("daemon running", false, &e)),
     }
+
+    // the mouse: where the card goes
+    match crate::pointer::PointerWatch::new() {
+        Some(mut watch) => {
+            let screens: Vec<String> = watch.outputs().iter().map(|o| o.name.clone()).collect();
+            let mouse = watch
+                .output_under_pointer()
+                .unwrap_or_else(|| "nowhere".into());
+            out.push(Check::optional(
+                "card follows the mouse",
+                true,
+                &format!(
+                    "the mouse is on {mouse} (the screens are {})",
+                    screens.join(", ")
+                ),
+            ));
+        }
+        None => out.push(Check::optional(
+            "card follows the mouse",
+            false,
+            "there is no X server: the card stays on one monitor",
+        )),
+    }
     out
 }
 

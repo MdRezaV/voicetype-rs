@@ -247,6 +247,8 @@ pub struct OverlayConfig {
     pub animations: bool,
     pub show_transcript: bool,
     pub transcript_words: i64,
+    /// Follow the mouse: the card moves to the monitor the mouse is on.
+    pub follow_mouse: bool,
     pub accent: String,
     pub fade_ms: i64,
     pub sounds: bool,
@@ -272,6 +274,7 @@ impl Default for OverlayConfig {
             animations: true,
             show_transcript: true,
             transcript_words: 8,
+            follow_mouse: true,
             accent: String::new(),
             fade_ms: 140,
             sounds: false,
@@ -1079,6 +1082,7 @@ fn build_overlay(data: &BTreeMap<String, Value>) -> Result<OverlayConfig, Config
             "animations",
             "show_transcript",
             "transcript_words",
+            "follow_mouse",
             "accent",
             "fade_ms",
             "sounds",
@@ -1145,6 +1149,9 @@ fn build_overlay(data: &BTreeMap<String, Value>) -> Result<OverlayConfig, Config
     }
     if let Some(v) = get_int(data, "overlay.", "transcript_words")? {
         cfg.transcript_words = v;
+    }
+    if let Some(v) = get_bool(data, "overlay.", "follow_mouse")? {
+        cfg.follow_mouse = v;
     }
     if let Some(v) = get_str(data, "overlay.", "accent")? {
         check_accent("overlay.accent", &v)?;
@@ -1631,6 +1638,7 @@ style = "hud"              # deprecated: the card has one shape now
 animations = true          # master switch for the animated transitions
 show_transcript = true     # live word-by-word transcript on the card
 transcript_words = 8       # how many words the live preview keeps
+follow_mouse = true        # the card follows the mouse to the other monitor
 accent = ""                # hex accent override, e.g. "#7aa2f7"; "" = palette default
 fade_ms = 140              # show/hide fade duration in milliseconds
 sounds = false             # audible start/stop/error cues

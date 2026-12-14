@@ -139,10 +139,11 @@ deliberate decision, not an accident.
    the audio is sent as a WAV file with the bearer token of the session and
    the id of the account.
 
-   The session comes from the Codex CLI (`~/.codex/auth.json`) or from a
-   cURL copied out of the browser; the port keeps its own copy in
-   `~/.config/voicetype/chatgpt.json` (mode 0600) and never touches the
-   file of the CLI.
+   The session comes from the port's own sign-in (`voicetype login`, a
+   browser window against `auth.openai.com` with PKCE) or from a cURL copied
+   out of the browser; the port keeps its own copy in
+   `~/.config/voicetype/chatgpt.json` (mode 0600) and never touches the file
+   of the Codex CLI.
 
    The endpoint is private and undocumented: it can change, and it is not
    the platform API.  The `google_free`, `google_cloud`, `vosk` and
@@ -193,6 +194,40 @@ deliberate decision, not an accident.
 
 9. **The hotkey needs no `evdev`.**  The port reads the input devices
    itself, so the "pip install evdev" hint is gone.
+
+10. **The silence detection follows the room.**  The original takes the noise
+    floor of the first half second of the recording and uses it for the whole
+    session (`SilenceDetector` in `crates/voicetype/src/silence.rs`, still
+    there and still compared by the harness).  The daemon uses a second
+    detector (`AdaptiveSilenceDetector`): the floor is the median of the last
+    five seconds of quiet ticks, the silence after the speech is judged
+    against the speech itself, and two ticks of speech are needed before the
+    detector believes the user started talking.
+
+    The reason is what the recording does in a real room.  With the fixed
+    threshold the detector never sees the silence again when the room gets
+    louder while the user talks — the noise is above the threshold, so every
+    tick looks like speech and the recording never ends on its own.  With the
+    fixed threshold a single bang in the room is also enough to end the
+    recording three seconds later, before the user has said anything.  Both
+    were measured on the real microphone of this machine (a room tone of
+    −55 dBFS with a wobble of ±2 dB, and speech from `espeak`).
+
+11. **The card follows the mouse.**  The port has an option the original does
+    not have, `overlay.follow_mouse` (on by default): the card moves to the
+    monitor the mouse is on.
+
+    GDK cannot do this on Wayland — it only knows the pointer for the
+    surfaces the pointer is over, and the card is click-through, so it never
+    sees it.  The port asks the X server of the session instead
+    (`crates/voicetype/src/pointer.rs`): XWayland mirrors the pointer, and
+    RandR says which screen it is on.  The name of that screen is the same one
+    GDK gives for its monitors, so the two are matched by name.  Without an X
+    server the card stays where it is.
+
+    The differential harness leaves this option out of the comparison of the
+    configuration, like the two fields of the ChatGPT sign-in; everything else
+    about the configuration is still compared.
 
 ## The parts that are generated
 

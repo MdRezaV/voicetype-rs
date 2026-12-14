@@ -22,6 +22,7 @@ pub mod models;
 pub mod network;
 pub mod notify;
 pub mod overlay;
+pub mod pointer;
 pub mod postprocess;
 pub mod silence;
 pub mod stt;

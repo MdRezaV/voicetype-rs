@@ -7,6 +7,8 @@
 //! every call of the dispatcher is marshalled onto the GTK thread with
 //! `glib::idle_add`.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -537,10 +539,83 @@ fn run_gtk_loop(
 
     window.present();
     make_click_through(&window);
+    if shared.cfg.follow_mouse {
+        follow_the_mouse(&window, &state);
+    }
     let _ = ready.send(true);
     crate::log::get_logger("overlay").info("the card is on screen");
     loop_.run();
     true
+}
+
+/// The monitor of the given name, as GDK knows it.
+fn monitor_named(name: &str) -> Option<gtk4::gdk::Monitor> {
+    let display = gtk4::gdk::Display::default()?;
+    let model = display.monitors();
+    (0..model.n_items())
+        .filter_map(|i| model.item(i))
+        .filter_map(|m| m.downcast::<gtk4::gdk::Monitor>().ok())
+        .find(|m| m.connector().as_deref() == Some(name))
+}
+
+/// Move the card to the monitor the mouse is on.
+///
+/// GDK cannot see the pointer on Wayland: the card is click-through, so it
+/// never gets the pointer, and GDK has no way to ask where the pointer is.  The
+/// X server of the session does know — it mirrors the pointer of the whole
+/// session — and RandR tells us which screen it is on.  The name of that screen
+/// is the same one GDK gives for its monitors ("HDMI-A-1" and the like), so the
+/// two can be matched.
+///
+/// The card only moves when the mouse stays on the other screen for a moment,
+/// so that a quick move across the border does not make it jump.
+fn follow_the_mouse(window: &gtk4::Window, state: &Arc<Mutex<GtkState>>) {
+    let Some(mut watch) = crate::pointer::PointerWatch::new() else {
+        crate::log::get_logger("overlay")
+            .warning("there is no X server: the card stays on this monitor");
+        return;
+    };
+    let screens: Vec<String> = watch.outputs().iter().map(|o| o.name.clone()).collect();
+    crate::log::get_logger("overlay").info(&format!(
+        "the card follows the mouse (the screens are {screens:?})"
+    ));
+
+    let window = window.clone();
+    let state = Arc::clone(state);
+    // The screen the mouse was on, and how long it has been there.
+    let seen = Rc::new(RefCell::new((String::new(), 0u32)));
+    let seen_timer = Rc::clone(&seen);
+    glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
+        // Only while the card is on screen.
+        let hidden = {
+            let guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            guard.mode == "hidden"
+        };
+        if hidden {
+            return glib::ControlFlow::Continue;
+        }
+        let Some(name) = watch.output_under_pointer() else {
+            return glib::ControlFlow::Continue;
+        };
+        {
+            let mut seen = seen_timer.borrow_mut();
+            if seen.0 == name {
+                seen.1 += 1;
+            } else {
+                seen.0 = name.clone();
+                seen.1 = 1;
+            }
+            if seen.1 < 2 {
+                return glib::ControlFlow::Continue;
+            }
+        }
+        let Some(monitor) = monitor_named(&name) else {
+            return glib::ControlFlow::Continue;
+        };
+        gtk4_layer_shell::LayerShell::set_monitor(&window, Some(&monitor));
+        crate::log::get_logger("overlay").info(&format!("the card moved to {name}"));
+        glib::ControlFlow::Continue
+    });
 }
 
 /// Let the clicks through the card.

@@ -105,6 +105,9 @@ fn config_to_json(cfg: &Config) -> Value {
         stt.remove("provider");
         stt.remove("chatgpt");
     }
+    if let Some(overlay) = value.get_mut("overlay").and_then(|v| v.as_object_mut()) {
+        overlay.remove("follow_mouse");
+    }
     value
 }
 
@@ -170,7 +173,7 @@ fn sample_to_json(table: &toml::Table) -> Value {
 
 /// The settings the port has of its own.
 fn section_key_is_removed(section: &str, key: &str) -> bool {
-    section == "stt" && key == "chatgpt"
+    (section == "stt" && key == "chatgpt") || (section == "overlay" && key == "follow_mouse")
 }
 
 /// The default provider, which the port sets to ChatGPT.

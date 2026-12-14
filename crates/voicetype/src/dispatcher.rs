@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use crate::audio::{rms_level, SAMPLE_RATE, SAMPLE_WIDTH};
 use crate::config::Config;
 use crate::log::{default_log_dir, get_logger};
-use crate::silence::{LevelAccumulator, SilenceDetector};
+use crate::silence::{AdaptiveSilenceDetector, LevelAccumulator};
 use crate::stt::base::{CancelToken, STTError, StreamSession, SttBackend};
 use crate::stt::segmenting::SegmentedStream;
 
@@ -139,7 +139,7 @@ pub struct Dispatcher {
     success_display_seconds: f64,
     media: Option<Arc<dyn MediaControl>>,
     notifier: Option<Arc<dyn Notifier>>,
-    silence: Mutex<SilenceDetector>,
+    silence: Mutex<AdaptiveSilenceDetector>,
     accumulator: Mutex<LevelAccumulator>,
     stream: Mutex<Option<Box<dyn StreamSession>>>,
     stream_queue: Mutex<Option<std::sync::mpsc::Sender<Vec<u8>>>>,
@@ -177,7 +177,7 @@ impl Dispatcher {
         media: Option<Arc<dyn MediaControl>>,
         notifier: Option<Arc<dyn Notifier>>,
     ) -> Arc<Dispatcher> {
-        let silence = SilenceDetector::new(components.config.stt.silence_threshold_seconds);
+        let silence = AdaptiveSilenceDetector::new(components.config.stt.silence_threshold_seconds);
         let accumulator = LevelAccumulator::new((0.1 * SAMPLE_RATE as f64) as usize);
         Arc::new(Dispatcher {
             components: Mutex::new(Arc::new(components)),
@@ -282,7 +282,7 @@ impl Dispatcher {
         *self.stream.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *self.stream_queue.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *self.silence.lock().unwrap_or_else(|e| e.into_inner()) =
-            SilenceDetector::new(config.stt.silence_threshold_seconds);
+            AdaptiveSilenceDetector::new(config.stt.silence_threshold_seconds);
         *self.accumulator.lock().unwrap_or_else(|e| e.into_inner()) =
             LevelAccumulator::new((0.1 * SAMPLE_RATE as f64) as usize);
 
@@ -446,7 +446,7 @@ impl Dispatcher {
         {
             let _ = sender.send(chunk.clone());
         }
-        let mut stop = false;
+        let mut stop_reason: Option<&str> = None;
         let ticks = {
             let mut accumulator = self.accumulator.lock().unwrap_or_else(|e| e.into_inner());
             accumulator.add(level, chunk.len() / SAMPLE_WIDTH)
@@ -454,18 +454,21 @@ impl Dispatcher {
         for tick in ticks {
             let mut silence = self.silence.lock().unwrap_or_else(|e| e.into_inner());
             if silence.feed(tick) {
-                stop = true;
+                stop_reason = Some("silence");
+                get_logger("dispatcher").info(&format!(
+                    "auto-stop (silence): the room is at {:.5}, the threshold was {:.5}",
+                    silence.floor, silence.threshold
+                ));
             }
         }
         let max_samples =
             (self.components().config.audio.max_buffer_seconds * SAMPLE_RATE as f64) as usize;
         let samples = self.inner.lock().unwrap_or_else(|e| e.into_inner()).samples;
         if samples >= max_samples {
-            get_logger("dispatcher").info("max recording length reached");
-            stop = true;
+            get_logger("dispatcher").info("auto-stop (max recording length reached)");
+            stop_reason = Some("max length");
         }
-        if stop {
-            get_logger("dispatcher").info("auto-stop (silence)");
+        if stop_reason.is_some() {
             let dispatcher = Arc::clone(self);
             std::thread::spawn(move || {
                 dispatcher.stop();
