@@ -242,7 +242,7 @@ pub fn run_checks() -> Vec<Check> {
         Err(_) => out.push(Check::new(
             "ChatGPT sign-in",
             false,
-            "run `voicetype login`, `voicetype login --curl <file>` or `voicetype codex login`",
+            "run `voicetype login` or `voicetype login --curl <file>`",
         )),
     }
 

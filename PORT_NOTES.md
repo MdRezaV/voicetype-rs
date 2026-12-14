@@ -139,21 +139,19 @@ deliberate decision, not an accident.
    the audio is sent as a WAV file with the bearer token of the session and
    the id of the account.
 
-   There are three ways in, and all three are the user's own sign-in:
+   There are two ways in, and both of them are the user's own sign-in:
 
    * `voicetype login` — VoiceType opens the page of the sign-in itself
-     (OAuth with PKCE against `auth.openai.com`, the same client the Codex
-     CLI uses) and keeps the session in `~/.config/voicetype/chatgpt.json`.
+     (OAuth with PKCE against `auth.openai.com`) and keeps the session in
+     `~/.config/voicetype/chatgpt.json`.
    * `voicetype login --curl <file>` — a request of `chatgpt.com` copied as
      a cURL out of the developer tools of the browser: it carries the token,
      the account and the cookies.  This is the way
      [gpt-transcription](https://github.com/SergeyStepanenko/gpt-transcription)
      does it.
-   * `voicetype codex login` — the Codex CLI signs in (it opens the page of
-     the sign-in in the browser) and VoiceType takes a copy of the session it
-     writes to `$CODEX_HOME/auth.json`.  `voicetype codex refresh` takes
-     that session again without a sign-in.  The session of the CLI is only
-     ever read, never changed.
+
+   Nothing else is read: the file of the Codex CLI is never touched, and
+   VoiceType does not drive the CLI.
 
    The endpoint is private and undocumented: it can change, and it is not
    the platform API.  The `google_free`, `google_cloud`, `vosk` and

@@ -1012,7 +1012,6 @@ fn run(op: &str, args: &Map<String, Value>) -> Result<Value, String> {
                         voicetype::cli::Command::Translate(_) => "translate",
                         voicetype::cli::Command::Login { .. } => "login",
                         voicetype::cli::Command::Logout => "logout",
-                        voicetype::cli::Command::Codex { .. } => "codex",
                         voicetype::cli::Command::Transcribe { .. } => "transcribe",
                         voicetype::cli::Command::Version => "version",
                         voicetype::cli::Command::Help => "help",

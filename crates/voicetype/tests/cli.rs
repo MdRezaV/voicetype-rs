@@ -30,10 +30,6 @@ fn the_ways_in_have_their_own_help() {
         Command::Login { help: true, .. }
     ));
     assert!(matches!(
-        parse_args(&args(&["codex", "--help"])).expect("the help"),
-        Command::Codex { help: true, .. }
-    ));
-    assert!(matches!(
         parse_args(&args(&["doctor", "--help"])).expect("the help"),
         Command::Doctor { help: true }
     ));
@@ -79,7 +75,6 @@ fn the_help_of_every_command_says_something() {
         "transcribe",
         "profile",
         "login",
-        "codex",
     ] {
         assert!(
             !voicetype::cli::help_of(command).is_empty(),
@@ -90,10 +85,6 @@ fn the_help_of_every_command_says_something() {
 
 #[test]
 fn the_commands_still_work_without_a_help() {
-    assert!(matches!(
-        parse_args(&args(&["codex", "login"])).expect("the command"),
-        Command::Codex { action, help } if action == "login" && !help
-    ));
     assert!(matches!(
         parse_args(&args(&["toggle"])).expect("the command"),
         Command::Client(cmd) if cmd == "toggle"

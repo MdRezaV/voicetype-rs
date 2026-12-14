@@ -52,12 +52,6 @@ pub enum Command {
     },
     /// Sign out of ChatGPT.
     Logout,
-    /// The ways in that the Codex CLI offers.
-    Codex {
-        action: String,
-        /// The help of the ways in.
-        help: bool,
-    },
     /// Transcribe an audio file — the bridge for the other programs.
     Transcribe {
         input: String,
@@ -75,7 +69,7 @@ pub enum Command {
 }
 
 /// The usage text of the original.
-pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate,login,logout,codex,transcribe} ...";
+pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate,login,logout,transcribe} ...";
 
 /// The help text of the original.
 pub const HELP: &str = "Voice-to-text overlay daemon (Persian-first)";
@@ -102,7 +96,6 @@ the tools:
 the sign-in of ChatGPT:
   login             sign in — `voicetype login --help` says how
   logout            forget the session of VoiceType
-  codex <action>    the ways in of the Codex CLI — `voicetype codex --help` says how
 
 the bridge for the other programs:
   transcribe --input <file> --output <file> [--language <code>] [--provider <name>]
@@ -110,7 +103,7 @@ the bridge for the other programs:
 
 /// The help of the ways in.
 pub const LOGIN_HELP: &str = "\
-Three ways to sign in with ChatGPT.  Every one of them is your own sign-in:
+Two ways to sign in with ChatGPT.  Both of them are your own sign-in:
 no API key, no account of your own.
 
   voicetype login                VoiceType opens the page of the sign-in in the
@@ -123,28 +116,7 @@ no API key, no account of your own.
                                  carries the token, the account and the
                                  cookies of the browser.
 
-  voicetype codex login          The Codex CLI signs in — it opens the page of
-                                 the sign-in in the browser — and VoiceType
-                                 takes a copy of the session it writes.
-
-  voicetype logout               Forget the session of VoiceType.  The session
-                                 of the Codex CLI is left alone.
-";
-
-/// The help of the ways in that the Codex CLI offers.
-pub const CODEX_HELP: &str = "\
-The ways in that the Codex CLI offers.
-
-  voicetype codex login     The Codex CLI opens the page of the sign-in in the
-                            browser, you sign in there, and VoiceType takes a
-                            copy of the session it writes to
-                            $CODEX_HOME/auth.json.
-
-  voicetype codex refresh   Take the session of the Codex CLI again, without a
-                            sign-in.
-
-The session of the CLI is only ever read, never changed: `codex logout` removes
-it, and `voicetype logout` only forgets the copy of VoiceType.
+  voicetype logout               Forget the session of VoiceType.
 ";
 
 /// The help of the checklist of the machine.
@@ -205,7 +177,7 @@ pub fn help_of(name: &str) -> &'static str {
         "status" => "What the daemon is doing.\n\n  voicetype status\n",
         "reload" => "Read the configuration again.\n\n  voicetype reload\n",
         "quit" => "Stop the daemon.\n\n  voicetype quit\n",
-        "logout" => "Forget the session of ChatGPT.  The session of the Codex CLI is left alone.\n\n  voicetype logout\n",
+        "logout" => "Forget the session of ChatGPT.\n\n  voicetype logout\n",
         "translate" => "Translate a text.\n\n  voicetype translate <text>\n",
         "doctor" => DOCTOR_HELP,
         "net-test" => NET_TEST_HELP,
@@ -214,7 +186,6 @@ pub fn help_of(name: &str) -> &'static str {
         "transcribe" => TRANSCRIBE_HELP,
         "profile" => PROFILE_HELP,
         "login" => LOGIN_HELP,
-        "codex" => CODEX_HELP,
         _ => "",
     }
 }
@@ -299,25 +270,6 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
             Ok(Command::Login { curl, help })
         }
         "logout" => Ok(simple("logout", &rest)),
-        "codex" => {
-            let mut action = String::new();
-            let mut help = false;
-            let rest: Vec<&String> = args.collect();
-            let mut index = 0;
-            while index < rest.len() {
-                match rest[index].as_str() {
-                    "-h" | "--help" => help = true,
-                    other => {
-                        if !action.is_empty() {
-                            return Err(format!("unrecognized arguments: {other}"));
-                        }
-                        action = other.to_string();
-                    }
-                }
-                index += 1;
-            }
-            Ok(Command::Codex { action, help })
-        }
         "net-test" => {
             let mut url = None;
             let mut proxy = None;
@@ -539,13 +491,6 @@ pub fn main(argv: &[String]) -> i32 {
             login(curl.as_deref())
         }
         Command::Logout => logout(),
-        Command::Codex { action, help } => {
-            if help {
-                println!("{CODEX_HELP}");
-                return 0;
-            }
-            codex_command(&action)
-        }
         Command::Doctor { help } => {
             if help {
                 println!("{DOCTOR_HELP}");
@@ -860,7 +805,6 @@ fn models_command(action: &str, name: Option<String>, sha256: Option<String>) ->
 /// browser: a request of `chatgpt.com` copied as a cURL carries the token,
 /// the account and the cookies.
 ///
-/// The third way in is the Codex CLI: `voicetype codex login`.
 fn login(curl: Option<&str>) -> i32 {
     use crate::stt::session;
 
@@ -917,68 +861,7 @@ fn logout() -> i32 {
     } else {
         println!("there was no ChatGPT session of VoiceType");
     }
-    let codex = session::codex_auth_file();
-    if codex.exists() {
-        println!(
-            "the session of the Codex CLI ({}) is left alone — `codex logout` removes it",
-            codex.display()
-        );
-    }
     0
-}
-
-/// `voicetype codex <action>` — the ways in that the Codex CLI offers.
-///
-/// * `login` — the Codex CLI opens the page of the sign-in in the browser and
-///   VoiceType takes a copy of the session it writes.
-/// * `refresh` — the session of the Codex CLI is renewed and copied again.
-///
-/// The session of the CLI is never changed: `codex logout` removes it.
-fn codex_command(action: &str) -> i32 {
-    use crate::stt::codex;
-    use crate::stt::session;
-
-    match action {
-        "login" => match codex::sign_in(|url| {
-            println!("the browser is opening the page of the sign-in: {url}");
-            open_in_browser(url);
-        }) {
-            Ok(credentials) => {
-                println!(
-                    "signed in with ChatGPT — the account {} is ready (the session is in {})",
-                    short_account(&credentials.account_id),
-                    session::session_file().display()
-                );
-                0
-            }
-            Err(e) => {
-                eprintln!("voicetype: {e}");
-                2
-            }
-        },
-        "refresh" => match codex::refresh() {
-            Ok(credentials) => {
-                println!(
-                    "the session was renewed — the account {} is ready",
-                    short_account(&credentials.account_id)
-                );
-                0
-            }
-            Err(e) => {
-                eprintln!("voicetype: {e}");
-                2
-            }
-        },
-        "" => {
-            println!("usage: voicetype codex {{login,refresh}}");
-            2
-        }
-        other => {
-            eprintln!("voicetype: unknown action: {other}");
-            println!("usage: voicetype codex {{login,refresh}}");
-            2
-        }
-    }
 }
 
 /// The first part of an account id, the way a person reads it.

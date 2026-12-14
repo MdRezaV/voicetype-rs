@@ -21,7 +21,7 @@ pub const ENDPOINT: &str = "https://chatgpt.com/backend-api/transcribe";
 pub const USER_AGENT: &str = "GPTVoice";
 
 /// The client the endpoint expects.
-pub const ORIGINATOR: &str = "codex_dictation";
+pub const ORIGINATOR: &str = "voicetype";
 
 /// The biggest audio the endpoint takes.
 pub const MAX_BYTES: usize = 20_000_000;

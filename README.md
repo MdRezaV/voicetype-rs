@@ -44,7 +44,7 @@ voicetype login        # sign in with ChatGPT
 voicetype logout       # sign out
 ```
 
-There are three ways in, and every one of them is the user's own sign-in —
+There are two ways in, and both of them are the user's own sign-in —
 no API key, no account of your own:
 
 1. **the browser.**  `voicetype login` opens the page of the sign-in in the
@@ -67,12 +67,6 @@ no API key, no account of your own:
    Open `chatgpt.com` in the browser, open the developer tools, pick any
    request of `https://chatgpt.com/backend-api`, copy it as cURL and save it in
    a file.
-
-3. **the Codex CLI.**  `voicetype codex login` lets the Codex CLI sign in —
-   it opens the page of the sign-in in the browser — and VoiceType takes a
-   copy of the session it writes.  `voicetype codex refresh` takes the
-   session of the CLI again, without a sign-in.  The session of the CLI is
-   never changed: `codex logout` removes it.
 
 > The endpoint is private and undocumented: it belongs to the ChatGPT
 > desktop app, it can change, and it is not the platform API.  The
