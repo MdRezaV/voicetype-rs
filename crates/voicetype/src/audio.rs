@@ -39,7 +39,7 @@ pub fn rms_level(pcm: &[u8]) -> f64 {
         return 0.0;
     }
     let mut acc: i64 = 0;
-    for chunk in pcm[..n * SAMPLE_WIDTH].chunks_exact(2) {
+    for chunk in pcm[..n * SAMPLE_WIDTH].as_chunks::<2>().0 {
         let sample = i16::from_le_bytes([chunk[0], chunk[1]]) as i64;
         acc += sample * sample;
     }

@@ -16,7 +16,7 @@ env:
 jobs:
   check:
     name: fmt, clippy and tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -47,7 +47,7 @@ jobs:
 
   conformance:
     name: differential harness
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -58,6 +58,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Install the system libraries
+        # The conformance crate links the library, so it needs the same
+        # headers as the rest of the workspace.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev \
+            libgtk4-layer-shell-dev \
+            libpango1.0-dev \
+            libcairo2-dev \
+            libasound2-dev
 
       - name: Clone the Python original — the oracle of the harness
         # Pinned to the commit the port was last verified against.  Bump it
@@ -81,7 +93,7 @@ jobs:
 
   msrv:
     name: the oldest supported Rust
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -95,7 +107,7 @@ jobs:
             libcairo2-dev \
             libasound2-dev
 
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@1.93.0
 
       - uses: Swatinem/rust-cache@v2
 

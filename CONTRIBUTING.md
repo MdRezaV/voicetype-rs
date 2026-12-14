@@ -55,7 +55,7 @@ and the tests live next to the code they test. Where the original has a
 function, the port has the same function with the same name, so the two can be
 read side by side.
 
-- Rust 2021, the minimum supported version is 1.85.
+- Rust 2021, the minimum supported version is 1.93 — the bindings of GTK 4 need it.
 - `cargo fmt` is the formatter; `cargo clippy -- -D warnings` is the linter.
 - The public items have doc comments.
 - The errors that the user sees are strings, because they are the messages of

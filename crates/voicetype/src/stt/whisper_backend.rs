@@ -12,7 +12,7 @@ pub const INSTALL_HINT: &str =
 /// The int16 PCM as floats in `-1.0..1.0`.
 pub fn pcm16_to_float(pcm: &[u8]) -> Vec<f32> {
     let mut out = Vec::with_capacity(pcm.len() / 2);
-    for chunk in pcm.chunks_exact(2) {
+    for chunk in pcm.as_chunks::<2>().0 {
         let sample = i16::from_le_bytes([chunk[0], chunk[1]]);
         out.push(sample as f32 / 32768.0);
     }

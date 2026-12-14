@@ -6,7 +6,7 @@
 transcript is pasted at the cursor of whichever application has focus — browser,
 terminal, IDE, messenger or office suite.
 
-[![Rust](https://img.shields.io/badge/rust-1.85%2B-orange?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.93%2B-orange?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20Wayland%20%2F%20X11-1793D1?logo=linux&logoColor=white)](https://www.kernel.org)
 [![Tests](https://img.shields.io/badge/tests-136%20passing-brightgreen)](https://github.com/MdRezaV/voicetype-rs/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -90,7 +90,7 @@ background.
 ## Requirements
 
 - Linux, x86-64 or aarch64
-- Rust 1.85 or newer (2021 edition)
+- Rust 1.93 or newer (2021 edition)
 - A Wayland or X11 session
 - GTK 4, `gtk4-layer-shell`, Pango, Cairo and ALSA
 
@@ -113,6 +113,13 @@ Optional, depending on how you configure it:
 ```sh
 sudo apt install libgtk-4-dev libgtk4-layer-shell-dev libpango1.0-dev libcairo2-dev libasound2-dev
 ```
+
+> **Ubuntu 24.04 does not ship `libgtk4-layer-shell-dev`** — the package
+> appears in the `universe` component from Ubuntu 25.10 on. On 24.04 the
+> library has to be built from source; the recipe is in the
+> [gtk4-layer-shell](https://github.com/wmww/gtk4-layer-shell) repository, and
+> the build needs `meson`, `ninja-build`, `wayland-protocols` and
+> `libwayland-dev`. Everything else works the same.
 
 **Arch Linux**
 
