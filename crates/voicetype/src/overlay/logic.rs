@@ -132,6 +132,88 @@ pub fn clamp_unit(value: f64) -> f64 {
     clamp(value, 0.0, 1.0)
 }
 
+/// A screen of the desktop, with the rectangle it covers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Screen {
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Screen {
+    /// Does the point fall on this screen?
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        x >= self.x as f64
+            && x < (self.x + self.width) as f64
+            && y >= self.y as f64
+            && y < (self.y + self.height) as f64
+    }
+}
+
+/// The screen a point of the desktop is on.
+pub fn screen_at(screens: &[Screen], x: f64, y: f64) -> Option<&str> {
+    screens
+        .iter()
+        .find(|s| s.contains(x, y))
+        .map(|s| s.name.as_str())
+}
+
+/// How the card follows the mouse from screen to screen.
+///
+/// The card comes up on the screen the mouse is on.  After that it only moves
+/// when the mouse stays on another screen for a while — a look over to the
+/// other monitor and back does not make the card jump.
+#[derive(Debug, Clone, Default)]
+pub struct Follow {
+    /// The screen the card is on.
+    current: String,
+    /// The screen the mouse is on.
+    candidate: String,
+    /// How many polls in a row the mouse has been on the candidate screen.
+    count: u32,
+    /// Whether the card has been placed since it came up.
+    placed: bool,
+}
+
+impl Follow {
+    pub fn new() -> Follow {
+        Follow::default()
+    }
+
+    /// The card went off the screen: it is placed again the next time it shows.
+    pub fn hidden(&mut self) {
+        self.placed = false;
+        self.count = 0;
+    }
+
+    /// The screen the card should be on now, or `None` when it stays.
+    ///
+    /// `mouse_screen` is the screen the mouse is on and `polls_to_wait` is how
+    /// many polls the mouse has to stay there before the card follows it.
+    pub fn update(&mut self, mouse_screen: &str, polls_to_wait: u32) -> Option<String> {
+        if self.candidate == mouse_screen {
+            self.count += 1;
+        } else {
+            self.candidate = mouse_screen.to_string();
+            self.count = 1;
+        }
+        if !self.placed {
+            // The card comes up on the screen of the mouse at once.
+            self.placed = true;
+        } else if self.count < polls_to_wait {
+            // The mouse has to stay on the other screen for a while.
+            return None;
+        }
+        if self.current == self.candidate {
+            return None; // it is already there
+        }
+        self.current = self.candidate.clone();
+        Some(self.current.clone())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,5 +265,66 @@ mod tests {
     fn the_meter_is_silent_when_it_is_switched_off() {
         assert_eq!(meter_audio(false, 0.5, &[0.1, 0.2]), (0.0, Vec::new()));
         assert_eq!(meter_audio(true, 0.5, &[0.1, 0.2]), (0.5, vec![0.1, 0.2]));
+    }
+
+    // ------------------------------------------------------ following the mouse
+
+    #[test]
+    fn the_card_comes_up_on_the_screen_of_the_mouse() {
+        let mut follow = Follow::new();
+        assert_eq!(follow.update("HDMI-A-2", 3), Some("HDMI-A-2".to_string()));
+        // It stays there.
+        assert_eq!(follow.update("HDMI-A-2", 3), None);
+    }
+
+    #[test]
+    fn the_card_only_moves_when_the_mouse_stays() {
+        let mut follow = Follow::new();
+        follow.update("HDMI-A-2", 3);
+        // The mouse looks over to the other screen and comes back: no move.
+        assert_eq!(follow.update("HDMI-A-1", 3), None);
+        assert_eq!(follow.update("HDMI-A-2", 3), None);
+        // The mouse stays: the card follows.
+        assert_eq!(follow.update("HDMI-A-1", 3), None);
+        assert_eq!(follow.update("HDMI-A-1", 3), None);
+        assert_eq!(follow.update("HDMI-A-1", 3), Some("HDMI-A-1".to_string()));
+        // And it does not move again and again.
+        assert_eq!(follow.update("HDMI-A-1", 3), None);
+        assert_eq!(follow.update("HDMI-A-1", 3), None);
+    }
+
+    #[test]
+    fn the_card_is_placed_again_when_it_comes_back() {
+        let mut follow = Follow::new();
+        follow.update("HDMI-A-2", 3);
+        follow.hidden();
+        // The mouse is on the other screen now: the card goes there at once.
+        assert_eq!(follow.update("HDMI-A-1", 3), Some("HDMI-A-1".to_string()));
+    }
+
+    #[test]
+    fn the_screen_of_a_point_is_found() {
+        let screens = vec![
+            Screen {
+                name: "HDMI-A-2".into(),
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+            },
+            Screen {
+                name: "HDMI-A-1".into(),
+                x: 1920,
+                y: 0,
+                width: 2133,
+                height: 1200,
+            },
+        ];
+        assert_eq!(screen_at(&screens, 0.0, 0.0), Some("HDMI-A-2"));
+        assert_eq!(screen_at(&screens, 1919.0, 100.0), Some("HDMI-A-2"));
+        assert_eq!(screen_at(&screens, 1920.0, 100.0), Some("HDMI-A-1"));
+        assert_eq!(screen_at(&screens, 4052.0, 1199.0), Some("HDMI-A-1"));
+        // Below both screens there is nothing.
+        assert_eq!(screen_at(&screens, 100.0, 1200.0), None);
     }
 }

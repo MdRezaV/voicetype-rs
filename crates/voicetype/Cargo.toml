@@ -40,4 +40,4 @@ pango = "0.22"
 pangocairo = "0.22"
 glib = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-x11rb = { version = "0.14", features = ["randr"] }
+zbus = "4.4"

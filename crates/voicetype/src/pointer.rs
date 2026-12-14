@@ -2,162 +2,144 @@
 //!
 //! GDK cannot answer that on Wayland: the pointer position is only known for
 //! the surfaces the pointer is over, and the card is click-through, so it never
-//! sees the pointer.  XWayland does know — it mirrors the pointer of the whole
-//! session — and RandR tells us which output the pointer is on.  So we ask
-//! XWayland and match its output names with the connector names GDK gives for
-//! its monitors.
+//! sees the pointer.  XWayland does not help either — its pointer only moves
+//! when the mouse passes over an X11 window, so it lies about where the mouse
+//! really is.
 //!
-//! If there is no X server (a pure Wayland session), the card simply stays on
-//! the monitor it was on.
+//! The compositor knows: it follows the mouse over every client.  It does not
+//! tell anybody, though, so VoiceType gives it a small script of its own: the
+//! script watches the cursor and tells the daemon over the session bus where
+//! the mouse is.  The position is in the logical pixels of the desktop — the
+//! same space the monitors of GDK are in.
+//!
+//! Without KDE Plasma (or with the scripting turned off) there is no way to
+//! know, and the card stays on the monitor it is on.
 
-use x11rb::connection::Connection as _;
-use x11rb::protocol::randr::ConnectionExt as _;
-use x11rb::protocol::xproto::ConnectionExt as _;
-use x11rb::rust_connection::RustConnection;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-/// One output of the X server, with the rectangle it covers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OutputRect {
-    pub name: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
+use zbus::blocking::Connection;
+
+/// The name of the service the compositor talks to.
+pub const SERVICE: &str = "org.voicetype.Pointer";
+/// The object of the service.
+pub const PATH: &str = "/org/voicetype/Pointer";
+/// The name the script of the compositor is loaded under.
+pub const SCRIPT_NAME: &str = "voicetype-cursor";
+
+/// The script of the compositor that tells us where the mouse is.
+pub const SCRIPT: &str = r#"
+// The mouse of the compositor, sent to VoiceType over the session bus.
+function report(x, y) {
+    callDBus("org.voicetype.Pointer", "/org/voicetype/Pointer",
+             "org.voicetype.Pointer", "SetCursor", x, y);
+}
+report(workspace.cursorPos.x, workspace.cursorPos.y);
+workspace.cursorPosChanged.connect(function () {
+    report(workspace.cursorPos.x, workspace.cursorPos.y);
+});
+"#;
+
+/// The service the compositor calls when the mouse moves.
+struct PointerInterface {
+    position: Arc<Mutex<Option<(f64, f64)>>>,
 }
 
-impl OutputRect {
-    /// Does the point fall on this output?
-    pub fn contains(&self, x: i32, y: i32) -> bool {
-        x >= self.x
-            && x < self.x + self.width as i32
-            && y >= self.y
-            && y < self.y + self.height as i32
+#[zbus::interface(name = "org.voicetype.Pointer")]
+impl PointerInterface {
+    /// The mouse moved to this point of the desktop.
+    ///
+    /// The compositor sends whole numbers, so the method takes them as they
+    /// come.
+    fn set_cursor(&mut self, x: i32, y: i32) {
+        *self.position.lock().unwrap_or_else(|e| e.into_inner()) = Some((x as f64, y as f64));
     }
 }
 
-/// The output the given point is on.
-pub fn output_at(outputs: &[OutputRect], x: i32, y: i32) -> Option<&str> {
-    outputs
-        .iter()
-        .find(|o| o.contains(x, y))
-        .map(|o| o.name.as_str())
-}
-
-/// The mouse, as the X server sees it.
+/// Where the mouse is.
 pub struct PointerWatch {
-    conn: RustConnection,
-    screen: usize,
-    root: u32,
-    outputs: Vec<OutputRect>,
+    /// The connection to the session bus: it holds the name of the service and
+    /// answers the calls of the compositor.  It has to live as long as the
+    /// daemon, or the name goes back to the bus.
+    connection: Connection,
+    position: Arc<Mutex<Option<(f64, f64)>>>,
 }
 
 impl PointerWatch {
-    /// Connect to the X server of the session; `None` when there is none.
+    /// Start listening for the mouse; `None` when the compositor will not say.
     pub fn new() -> Option<PointerWatch> {
-        let (conn, screen) = x11rb::connect(None).ok()?;
-        let root = conn.setup().roots[screen].root;
-        let mut watch = PointerWatch {
-            conn,
-            screen,
-            root,
-            outputs: Vec::new(),
+        let connection = Connection::session().ok()?;
+        let position = Arc::new(Mutex::new(None));
+        let interface = PointerInterface {
+            position: Arc::clone(&position),
         };
-        watch.refresh();
+        connection.request_name(SERVICE).ok()?;
+        connection.object_server().at(PATH, interface).ok()?;
+        let watch = PointerWatch {
+            connection,
+            position,
+        };
+        watch.load_script().ok()?;
         Some(watch)
     }
 
-    /// The screen of the X server we are on.
-    pub fn screen(&self) -> usize {
-        self.screen
+    /// Where the mouse is, in the logical pixels of the desktop.
+    pub fn position(&self) -> Option<(f64, f64)> {
+        *self.position.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Read the outputs of the X server again (the layout may have changed).
-    pub fn refresh(&mut self) {
-        self.outputs.clear();
-        let Ok(request) = self.conn.randr_get_screen_resources_current(self.root) else {
-            return;
-        };
-        let Ok(resources) = request.reply() else {
-            return;
-        };
-        let timestamp = resources.config_timestamp;
-        for output in resources.outputs {
-            let Ok(request) = self.conn.randr_get_output_info(output, timestamp) else {
-                continue;
-            };
-            let Ok(info) = request.reply() else {
-                continue;
-            };
-            let crtc = info.crtc;
-            if crtc == 0 {
-                continue; // not attached to a screen
-            }
-            let Ok(request) = self.conn.randr_get_crtc_info(crtc, timestamp) else {
-                continue;
-            };
-            let Ok(crtc_info) = request.reply() else {
-                continue;
-            };
-            self.outputs.push(OutputRect {
-                name: String::from_utf8_lossy(&info.name).to_string(),
-                x: crtc_info.x as i32,
-                y: crtc_info.y as i32,
-                width: crtc_info.width as u32,
-                height: crtc_info.height as u32,
-            });
-        }
-    }
-
-    /// The outputs of the X server.
-    pub fn outputs(&self) -> &[OutputRect] {
-        &self.outputs
-    }
-
-    /// The name of the output the mouse is on.
-    pub fn output_under_pointer(&mut self) -> Option<String> {
-        let request = self.conn.query_pointer(self.root).ok()?;
-        let pointer = request.reply().ok()?;
-        let (x, y) = (pointer.root_x as i32, pointer.root_y as i32);
-        output_at(&self.outputs, x, y).map(|name| name.to_string())
+    /// Give the compositor its script and start it.
+    fn load_script(&self) -> Result<(), String> {
+        let path = script_path();
+        std::fs::write(&path, SCRIPT)
+            .map_err(|e| format!("the script of the compositor could not be written: {e}"))?;
+        let file = path.to_string_lossy().to_string();
+        // The script of an earlier run may still be loaded.
+        let _ = self.connection.call_method(
+            Some("org.kde.KWin"),
+            "/Scripting",
+            Some("org.kde.kwin.Scripting"),
+            "unloadScript",
+            &SCRIPT_NAME,
+        );
+        self.connection
+            .call_method(
+                Some("org.kde.KWin"),
+                "/Scripting",
+                Some("org.kde.kwin.Scripting"),
+                "loadScript",
+                &(file.clone(), SCRIPT_NAME.to_string()),
+            )
+            .map_err(|e| format!("the compositor did not take the script: {e}"))?;
+        self.connection
+            .call_method(
+                Some("org.kde.KWin"),
+                "/Scripting",
+                Some("org.kde.kwin.Scripting"),
+                "start",
+                &(),
+            )
+            .map_err(|e| format!("the script of the compositor did not start: {e}"))?;
+        Ok(())
     }
 }
+
+/// The script of the compositor, as it is written to the disk.
+pub fn script_path() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("{SCRIPT_NAME}.js"))
+}
+
+/// How long the daemon waits for the compositor to answer.
+pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn two_outputs() -> Vec<OutputRect> {
-        vec![
-            OutputRect {
-                name: "HDMI-A-2".into(),
-                x: 0,
-                y: 0,
-                width: 2304,
-                height: 1296,
-            },
-            OutputRect {
-                name: "HDMI-A-1".into(),
-                x: 2304,
-                y: 0,
-                width: 2560,
-                height: 1440,
-            },
-        ]
-    }
-
     #[test]
-    fn the_output_of_a_point_is_found() {
-        let outputs = two_outputs();
-        assert_eq!(output_at(&outputs, 0, 0), Some("HDMI-A-2"));
-        assert_eq!(output_at(&outputs, 2303, 1295), Some("HDMI-A-2"));
-        assert_eq!(output_at(&outputs, 2304, 0), Some("HDMI-A-1"));
-        assert_eq!(output_at(&outputs, 4863, 1439), Some("HDMI-A-1"));
-    }
-
-    #[test]
-    fn a_point_between_the_outputs_belongs_to_nobody() {
-        let mut outputs = two_outputs();
-        outputs[1].y = 100;
-        assert_eq!(output_at(&outputs, 3000, 50), None);
+    fn the_script_calls_the_service_of_the_daemon() {
+        assert!(SCRIPT.contains("org.voicetype.Pointer"));
+        assert!(SCRIPT.contains("SetCursor"));
+        assert!(SCRIPT.contains("cursorPosChanged"));
     }
 }

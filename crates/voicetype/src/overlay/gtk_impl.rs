@@ -29,6 +29,10 @@ use crate::ui::transcript::{TranscriptAnimator, TranscriptConfig};
 /// How far the status label's letters are spread out, in em.
 const LETTER_SPACING: f64 = 0.09;
 
+/// How many polls the mouse has to stay on the other screen before the card
+/// follows it (four hundred milliseconds each).
+const POLLS_TO_WAIT: u32 = 3;
+
 /// Draws the texts of the card.
 ///
 /// The texts are laid out by Pango, so a Persian or Arabic sentence is shaped
@@ -548,6 +552,28 @@ fn run_gtk_loop(
     true
 }
 
+/// The screens of the desktop, as GDK knows them.
+fn screens() -> Vec<logic::Screen> {
+    let Some(display) = gtk4::gdk::Display::default() else {
+        return Vec::new();
+    };
+    let model = display.monitors();
+    (0..model.n_items())
+        .filter_map(|i| model.item(i))
+        .filter_map(|m| m.downcast::<gtk4::gdk::Monitor>().ok())
+        .map(|m| {
+            let g = m.geometry();
+            logic::Screen {
+                name: m.connector().unwrap_or_default().to_string(),
+                x: g.x(),
+                y: g.y(),
+                width: g.width(),
+                height: g.height(),
+            }
+        })
+        .collect()
+}
+
 /// The monitor of the given name, as GDK knows it.
 fn monitor_named(name: &str) -> Option<gtk4::gdk::Monitor> {
     let display = gtk4::gdk::Display::default()?;
@@ -561,32 +587,27 @@ fn monitor_named(name: &str) -> Option<gtk4::gdk::Monitor> {
 /// Move the card to the monitor the mouse is on.
 ///
 /// GDK cannot see the pointer on Wayland: the card is click-through, so it
-/// never gets the pointer, and GDK has no way to ask where the pointer is.  The
-/// X server of the session does know — it mirrors the pointer of the whole
-/// session — and RandR tells us which screen it is on.  The name of that screen
-/// is the same one GDK gives for its monitors ("HDMI-A-1" and the like), so the
-/// two can be matched.
+/// never gets the pointer, and GDK has no way to ask where the pointer is.
+/// The compositor does know, and a small script of ours tells the daemon where
+/// the mouse is (`crates/voicetype/src/pointer.rs`).  The position is in the
+/// logical pixels of the desktop — the same space the monitors of GDK are in.
 ///
 /// The card goes to the screen of the mouse at once when it comes up.  Later it
 /// only moves when the mouse stays on the other screen for a moment, so that a
-/// quick move across the border does not make it jump.
+/// quick look over to the other monitor does not make it jump.
 fn follow_the_mouse(window: &gtk4::Window, state: &Arc<Mutex<GtkState>>) {
-    let Some(mut watch) = crate::pointer::PointerWatch::new() else {
-        crate::log::get_logger("overlay")
-            .warning("there is no X server: the card stays on this monitor");
+    let Some(watch) = crate::pointer::PointerWatch::new() else {
+        crate::log::get_logger("overlay").warning(
+            "the compositor does not say where the mouse is: the card stays on this monitor",
+        );
         return;
     };
-    let screens: Vec<String> = watch.outputs().iter().map(|o| o.name.clone()).collect();
-    crate::log::get_logger("overlay").info(&format!(
-        "the card follows the mouse (the screens are {screens:?})"
-    ));
+    crate::log::get_logger("overlay").info("the card follows the mouse");
 
     let window = window.clone();
     let state = Arc::clone(state);
-    // The screen the mouse was on, how long it has been there, and whether the
-    // card has already been placed.
-    let seen = Rc::new(RefCell::new((String::new(), 0u32, false)));
-    let seen_timer = Rc::clone(&seen);
+    let follow = Rc::new(RefCell::new(logic::Follow::new()));
+    let follow_timer = Rc::clone(&follow);
     glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
         // Only while the card is on screen.
         let hidden = {
@@ -595,34 +616,24 @@ fn follow_the_mouse(window: &gtk4::Window, state: &Arc<Mutex<GtkState>>) {
         };
         if hidden {
             // The next time the card comes up it is placed again.
-            let mut seen = seen_timer.borrow_mut();
-            seen.0.clear();
-            seen.1 = 0;
-            seen.2 = false;
+            follow_timer.borrow_mut().hidden();
             return glib::ControlFlow::Continue;
         }
-        let Some(name) = watch.output_under_pointer() else {
+        let Some((x, y)) = watch.position() else {
             return glib::ControlFlow::Continue;
         };
-        {
-            let mut seen = seen_timer.borrow_mut();
-            if seen.0 == name {
-                seen.1 += 1;
-            } else {
-                seen.0 = name.clone();
-                seen.1 = 1;
-            }
-            // The first time the card is placed there is no waiting.
-            if seen.2 && seen.1 < 2 {
-                return glib::ControlFlow::Continue;
-            }
-            seen.2 = true;
-        }
-        let Some(monitor) = monitor_named(&name) else {
+        let screens = screens();
+        let Some(screen) = logic::screen_at(&screens, x, y).map(|s| s.to_string()) else {
+            return glib::ControlFlow::Continue;
+        };
+        let Some(screen) = follow_timer.borrow_mut().update(&screen, POLLS_TO_WAIT) else {
+            return glib::ControlFlow::Continue;
+        };
+        let Some(monitor) = monitor_named(&screen) else {
             return glib::ControlFlow::Continue;
         };
         gtk4_layer_shell::LayerShell::set_monitor(&window, Some(&monitor));
-        crate::log::get_logger("overlay").info(&format!("the card moved to {name}"));
+        crate::log::get_logger("overlay").info(&format!("the card moved to {screen}"));
         glib::ControlFlow::Continue
     });
 }

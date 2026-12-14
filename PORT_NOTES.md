@@ -219,11 +219,21 @@ deliberate decision, not an accident.
 
     GDK cannot do this on Wayland — it only knows the pointer for the
     surfaces the pointer is over, and the card is click-through, so it never
-    sees it.  The port asks the X server of the session instead
-    (`crates/voicetype/src/pointer.rs`): XWayland mirrors the pointer, and
-    RandR says which screen it is on.  The name of that screen is the same one
-    GDK gives for its monitors, so the two are matched by name.  Without an X
-    server the card stays where it is.
+    sees it.  XWayland does not help either: its pointer only moves when the
+    mouse passes over an X11 window, so it lies about where the mouse really
+    is (measured on this machine: the pointer of the X server stood at
+    2303,871 while the cursor of the compositor was at 1027,570 and moving).
+
+    The compositor does know, it just does not tell anybody.  So the port
+    gives it a small script of its own
+    (`crates/voicetype/src/pointer.rs`): the script watches the cursor and
+    tells the daemon over the session bus where the mouse is.  The position
+    is in the logical pixels of the desktop — the same space the monitors of
+    GDK are in — so the screen of the mouse is found by looking at the
+    geometry of the monitors.
+
+    Without KDE Plasma (or with the scripting of the compositor turned off)
+    the mouse cannot be followed, and the card stays on the monitor it is on.
 
     The differential harness leaves this option out of the comparison of the
     configuration, like the two fields of the ChatGPT sign-in; everything else

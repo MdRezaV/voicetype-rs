@@ -294,24 +294,17 @@ pub fn run_checks() -> Vec<Check> {
 
     // the mouse: where the card goes
     match crate::pointer::PointerWatch::new() {
-        Some(mut watch) => {
-            let screens: Vec<String> = watch.outputs().iter().map(|o| o.name.clone()).collect();
-            let mouse = watch
-                .output_under_pointer()
-                .unwrap_or_else(|| "nowhere".into());
-            out.push(Check::optional(
-                "card follows the mouse",
-                true,
-                &format!(
-                    "the mouse is on {mouse} (the screens are {})",
-                    screens.join(", ")
-                ),
-            ));
+        Some(watch) => {
+            let position = watch
+                .position()
+                .map(|(x, y)| format!("the mouse is at {x:.0},{y:.0}"))
+                .unwrap_or_else(|| "the mouse has not moved yet".to_string());
+            out.push(Check::optional("card follows the mouse", true, &position));
         }
         None => out.push(Check::optional(
             "card follows the mouse",
             false,
-            "there is no X server: the card stays on one monitor",
+            "the compositor does not say where the mouse is",
         )),
     }
     out

@@ -71,9 +71,10 @@ shows up on the screen you are looking at.  Turn it off with
 follow_mouse = false
 ```
 
-GDK cannot see the pointer on Wayland, so the daemon asks the X server of the
-session (XWayland) where the pointer is and which screen it is on.  In a
-session without an X server the card stays where it is.
+GDK cannot see the pointer on Wayland, so the daemon asks the compositor: a
+small script of its own watches the cursor of the compositor and tells the
+daemon over the session bus where the mouse is.  That needs KDE Plasma (the
+scripting of KWin); without it the card stays on the monitor it is on.
 
 ## The end of the recording
 
