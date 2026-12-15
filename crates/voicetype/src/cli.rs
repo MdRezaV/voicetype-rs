@@ -59,6 +59,12 @@ pub enum Command {
         /// Sign out of gapGPT instead of ChatGPT.
         gapgpt: bool,
     },
+    /// Run the OpenAI-compatible HTTP transcription service.
+    Serve {
+        host: String,
+        port: u16,
+        help: bool,
+    },
     /// Transcribe an audio file — the bridge for the other programs.
     Transcribe {
         input: String,
@@ -76,7 +82,7 @@ pub enum Command {
 }
 
 /// The usage text of the original.
-pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate,login,logout,transcribe} ...";
+pub const USAGE: &str = "usage: voicetype [-h] [--version] {run,toggle,start,stop,cancel,status,reload,quit,profile,doctor,net-test,config,models,translate,login,logout,serve,transcribe} ...";
 
 /// The help text of the original.
 pub const HELP: &str = "Voice-to-text overlay daemon (Persian-first)";
@@ -105,6 +111,7 @@ the sign-ins:
   logout            forget a session of VoiceType (--gapgpt for gapGPT)
 
 the bridge for the other programs:
+  serve             run the OpenAI-compatible HTTP transcription service
   transcribe --input <file> --output <file> [--language <code>] [--provider <name>]
 ";
 
@@ -173,6 +180,20 @@ The models of the offline speech-to-text.
   voicetype models install <name> [--sha256 <hash>]
 ";
 
+/// The help of the HTTP transcription service.
+pub const SERVE_HELP: &str = "\
+Run the OpenAI-compatible HTTP speech-to-text service.
+
+  voicetype serve [--host <address>] [--port <port>]
+
+Endpoints:
+  GET  /health
+  GET  /v1/models
+  POST /v1/audio/transcriptions
+
+The API key is read from VOICETYPE_HTTP_API_KEY when it is set.
+";
+
 /// The help of the transcription of a file.
 pub const TRANSCRIBE_HELP: &str = "\
 Transcribe an audio file — the bridge for the other programs.
@@ -205,6 +226,7 @@ pub fn help_of(name: &str) -> &'static str {
         "net-test" => NET_TEST_HELP,
         "config" => CONFIG_HELP,
         "models" => MODELS_HELP,
+        "serve" => SERVE_HELP,
         "transcribe" => TRANSCRIBE_HELP,
         "profile" => PROFILE_HELP,
         "login" => LOGIN_HELP,
@@ -412,6 +434,37 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
             }
             Ok(Command::Models { action, name, sha256, help })
         }
+        "serve" => {
+            let mut host = crate::server::DEFAULT_HOST.to_string();
+            let mut port = crate::server::DEFAULT_PORT;
+            let mut help = false;
+            let rest: Vec<&String> = args.collect();
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "--host" => {
+                        index += 1;
+                        let Some(value) = rest.get(index) else {
+                            return Err("--host needs an address".to_string());
+                        };
+                        host = value.to_string();
+                    }
+                    "--port" => {
+                        index += 1;
+                        let Some(value) = rest.get(index) else {
+                            return Err("--port needs a port".to_string());
+                        };
+                        port = value
+                            .parse::<u16>()
+                            .map_err(|_| format!("invalid port: {value}"))?;
+                    }
+                    "-h" | "--help" => help = true,
+                    other => return Err(format!("unrecognized arguments: {other}")),
+                }
+                index += 1;
+            }
+            Ok(Command::Serve { host, port, help })
+        }
         "transcribe" => {
             let mut input = None;
             let mut output = None;
@@ -599,6 +652,13 @@ pub fn main(argv: &[String]) -> i32 {
             models_command(&action, name, sha256)
         }
         Command::Translate(text) => translate_command(&text),
+        Command::Serve { host, port, help } => {
+            if help {
+                println!("{SERVE_HELP}");
+                return 0;
+            }
+            crate::server::serve(&host, port)
+        }
         Command::Transcribe {
             input,
             output,
@@ -722,7 +782,7 @@ fn transcribe_command(
 ///
 /// `ffmpeg` reads every container it knows; the voices of VoiceType are
 /// always this one format.
-fn decode_audio(path: &std::path::Path) -> Result<Vec<u8>, String> {
+pub(crate) fn decode_audio(path: &std::path::Path) -> Result<Vec<u8>, String> {
     let output = std::process::Command::new("ffmpeg")
         .args([
             "-nostdin",

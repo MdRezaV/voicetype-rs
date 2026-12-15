@@ -183,6 +183,23 @@ pub fn parse_transcript(body: &str) -> String {
             if !text.is_empty() {
                 parts.push(text.to_string());
             }
+            continue;
+        }
+        // The Web Speech API wraps the transcript in result[].alternative[].
+        if let Some(results) = value.get("result").and_then(|r| r.as_array()) {
+            for result in results {
+                if let Some(alternatives) = result.get("alternative").and_then(|a| a.as_array()) {
+                    if let Some(text) = alternatives
+                        .first()
+                        .and_then(|a| a.get("transcript"))
+                        .and_then(|t| t.as_str())
+                    {
+                        if !text.is_empty() {
+                            parts.push(text.to_string());
+                        }
+                    }
+                }
+            }
         }
     }
     parts.join(" ")
@@ -225,6 +242,12 @@ mod tests {
     fn the_transcript_is_read_from_the_answer() {
         let body = "{\"result\":[],\"alternative\":[]}\n{\"transcript\":\"سلام دنیا\"}\n";
         assert_eq!(parse_transcript(body), "سلام دنیا");
+    }
+
+    #[test]
+    fn the_nested_web_speech_answer_is_read() {
+        let body = "{\"result\":[]}\n{\"result\":[{\"alternative\":[{\"transcript\":\"hello world\",\"confidence\":0.9}],\"final\":true}],\"result_index\":0}\n";
+        assert_eq!(parse_transcript(body), "hello world");
     }
 
     #[test]

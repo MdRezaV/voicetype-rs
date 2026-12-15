@@ -24,6 +24,7 @@ pub mod notify;
 pub mod overlay;
 pub mod pointer;
 pub mod postprocess;
+pub mod server;
 pub mod silence;
 pub mod stt;
 pub mod text;

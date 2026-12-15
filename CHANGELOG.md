@@ -8,6 +8,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The HTTP transcription service.** `voicetype serve` exposes an
+  OpenAI-compatible `POST /v1/audio/transcriptions` endpoint (plus `/health`
+  and `/v1/models`) using the configured provider and the post-processing
+  pipeline, with optional bearer-key auth (`VOICETYPE_HTTP_API_KEY`).
 - **The gapGPT provider.** `provider = "gapgpt"` sends the audio to the
   dictation endpoint of gapgpt.ir with the user's own gapGPT session, as the
   web application does (the `file`, `request_id` and `duration` multipart
@@ -18,6 +22,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from an exported HAR archive. The session is kept in
   `~/.config/voicetype/gapgpt.json` and renews itself when it can.
   `voicetype logout --gapgpt` forgets it.
+
+### Fixed
+
+- **The Google Web Speech response.** `google_free` now reads the
+  `result[].alternative[].transcript` shape the endpoint actually returns, in
+  addition to the flat `transcript` shape.
 
 ## [0.1.0] — 2026-12-14
 

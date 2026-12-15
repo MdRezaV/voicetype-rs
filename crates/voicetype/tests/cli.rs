@@ -46,6 +46,10 @@ fn the_ways_in_have_their_own_help() {
         Command::Models { help: true, .. }
     ));
     assert!(matches!(
+        parse_args(&args(&["serve", "--help"])).expect("the help"),
+        Command::Serve { help: true, .. }
+    ));
+    assert!(matches!(
         parse_args(&args(&["transcribe", "--help"])).expect("the help"),
         Command::Transcribe { help: true, .. }
     ));
@@ -72,6 +76,7 @@ fn the_help_of_every_command_says_something() {
         "net-test",
         "config",
         "models",
+        "serve",
         "transcribe",
         "profile",
         "login",
@@ -114,5 +119,10 @@ fn the_commands_still_work_without_a_help() {
     assert!(matches!(
         parse_args(&args(&["logout", "--gapgpt"])).expect("the command"),
         Command::Logout { gapgpt: true }
+    ));
+    assert!(matches!(
+        parse_args(&args(&["serve", "--host", "0.0.0.0", "--port", "8080"]))
+            .expect("the command"),
+        Command::Serve { host, port: 8080, help: false } if host == "0.0.0.0"
     ));
 }

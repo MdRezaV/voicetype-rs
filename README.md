@@ -199,7 +199,29 @@ voicetype models list       # the models of the offline speech-to-text
 voicetype models install <name>
 voicetype translate <text>  # translate a text
 voicetype transcribe --input <file> --output <file>
+voicetype serve             # OpenAI-compatible HTTP speech-to-text API
 ```
+
+### HTTP API
+
+`voicetype serve` exposes the same engine over HTTP, so another program such as
+a gateway can use it as its speech-to-text provider. The endpoint is
+OpenAI-compatible: send a multipart upload with a `file` field to
+`/v1/audio/transcriptions` and read `{"text": "…"}` back.
+
+```sh
+VOICETYPE_HTTP_API_KEY=secret voicetype serve --host 127.0.0.1 --port 20129
+
+curl http://127.0.0.1:20129/v1/audio/transcriptions \
+  -H "Authorization: Bearer secret" \
+  -F file=@audio.wav -F model=whisper-1 -F language=fa-IR
+```
+
+The service also answers `GET /health` and `GET /v1/models`. It accepts the
+usual `response_format` values (`json`, `text`, `verbose_json`, `srt`, `vtt`),
+raw audio bodies, and `VOICETYPE_HTTP_API_KEY` to require a bearer key. For a
+9router connection use the **Self-hosted STT** provider with the base URL
+`http://127.0.0.1:20129/v1/audio/transcriptions` and any non-empty API key.
 
 And the sign-ins of ChatGPT and gapGPT:
 
