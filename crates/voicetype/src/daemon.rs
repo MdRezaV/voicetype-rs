@@ -221,6 +221,12 @@ impl Daemon {
                  Use provider = \"vosk\" or \"whisper\" for fully offline operation.",
             );
         }
+        if cfg.stt.provider == "gapgpt" {
+            get_logger("daemon").warning(
+                "privacy: provider 'gapgpt' sends your audio to gapGPT. \
+                 Use provider = \"vosk\" or \"whisper\" for fully offline operation.",
+            );
+        }
         if let Err(e) = self.control.start() {
             get_logger("daemon").error(&format!("cannot start the control socket: {e}"));
             return 1;

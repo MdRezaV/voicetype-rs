@@ -79,8 +79,8 @@ One recording goes through these stages, in this order:
 3. **Segment** — `stt/segmenting.rs` cuts the stream into the segments the
    backend wants, and `stt/chunking.rs` splits a long one.
 4. **Transcribe** — `stt/registry.rs` picks the backend the configuration
-   names. `stt/chatgpt.rs`, `stt/google_free.rs`, `stt/google_cloud.rs`,
-   `stt/vosk_backend.rs`, `stt/whisper_backend.rs`.
+   names. `stt/chatgpt.rs`, `stt/gapgpt.rs`, `stt/google_free.rs`,
+   `stt/google_cloud.rs`, `stt/vosk_backend.rs`, `stt/whisper_backend.rs`.
 5. **Postprocess** — `postprocess/pipeline.rs` runs the stages in order:
    strip → filter the hallucinations → replace → the English terms → the
    ZWNJ → the digits → the punctuation → capitalize → auto-punctuate.

@@ -42,16 +42,23 @@ pub enum Command {
         sha256: Option<String>,
         help: bool,
     },
-    /// Sign in with ChatGPT.
+    /// Sign in with ChatGPT or gapGPT.
     Login {
+        /// Sign in with gapGPT instead of ChatGPT.
+        gapgpt: bool,
         /// A cURL copied from the browser, used instead of the sign-in of
         /// VoiceType.
         curl: Option<String>,
+        /// A HAR archive of the browser (gapGPT).
+        har: Option<String>,
         /// The help of the ways in.
         help: bool,
     },
-    /// Sign out of ChatGPT.
-    Logout,
+    /// Sign out of ChatGPT or gapGPT.
+    Logout {
+        /// Sign out of gapGPT instead of ChatGPT.
+        gapgpt: bool,
+    },
     /// Transcribe an audio file — the bridge for the other programs.
     Transcribe {
         input: String,
@@ -93,9 +100,9 @@ the tools:
   models <action>   list | install
   translate <text>  translate a text
 
-the sign-in of ChatGPT:
+the sign-ins:
   login             sign in — `voicetype login --help` says how
-  logout            forget the session of VoiceType
+  logout            forget a session of VoiceType (--gapgpt for gapGPT)
 
 the bridge for the other programs:
   transcribe --input <file> --output <file> [--language <code>] [--provider <name>]
@@ -103,9 +110,10 @@ the bridge for the other programs:
 
 /// The help of the ways in.
 pub const LOGIN_HELP: &str = "\
-Two ways to sign in with ChatGPT.  Both of them are your own sign-in:
-no API key, no account of your own.
+Two ways to sign in with ChatGPT, and three ways to sign in with gapGPT.
+All of them are your own sign-in: no API key, no account of our own.
 
+ChatGPT:
   voicetype login                VoiceType opens the page of the sign-in in the
                                  browser, you sign in there, and the session
                                  comes back to VoiceType, which keeps it and
@@ -116,7 +124,21 @@ no API key, no account of your own.
                                  carries the token, the account and the
                                  cookies of the browser.
 
-  voicetype logout               Forget the session of VoiceType.
+gapGPT:
+  voicetype login --gapgpt       VoiceType asks for the gapGPT username and
+                                 password, signs in and keeps the session.
+
+  voicetype login --gapgpt --curl <file>
+                                 A request of gapgpt.ir copied as a cURL out of
+                                 the developer tools of the browser: it carries
+                                 the accessToken and __Host-gap_dk cookies.
+
+  voicetype login --gapgpt --har <file>
+                                 The same session from a HAR archive exported
+                                 by the browser.
+
+  voicetype logout               Forget the ChatGPT session of VoiceType.
+  voicetype logout --gapgpt      Forget the gapGPT session of VoiceType.
 ";
 
 /// The help of the checklist of the machine.
@@ -177,7 +199,7 @@ pub fn help_of(name: &str) -> &'static str {
         "status" => "What the daemon is doing.\n\n  voicetype status\n",
         "reload" => "Read the configuration again.\n\n  voicetype reload\n",
         "quit" => "Stop the daemon.\n\n  voicetype quit\n",
-        "logout" => "Forget the session of ChatGPT.\n\n  voicetype logout\n",
+        "logout" => "Forget the session of ChatGPT or gapGPT.\n\n  voicetype logout [--gapgpt]\n",
         "translate" => "Translate a text.\n\n  voicetype translate <text>\n",
         "doctor" => DOCTOR_HELP,
         "net-test" => NET_TEST_HELP,
@@ -197,7 +219,6 @@ fn simple(name: &str, args: &[String]) -> Command {
     }
     match name {
         "run" => Command::Run,
-        "logout" => Command::Logout,
         other => Command::Client(other.to_string()),
     }
 }
@@ -252,24 +273,52 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
             Ok(Command::Doctor { help })
         }
         "login" => {
+            let mut gapgpt = false;
             let mut curl = None;
+            let mut har = None;
             let mut help = false;
             let rest: Vec<&String> = args.collect();
             let mut index = 0;
             while index < rest.len() {
                 match rest[index].as_str() {
+                    "--gapgpt" => gapgpt = true,
                     "--curl" => {
                         index += 1;
                         curl = rest.get(index).map(|s| s.to_string());
+                    }
+                    "--har" => {
+                        index += 1;
+                        har = rest.get(index).map(|s| s.to_string());
                     }
                     "-h" | "--help" => help = true,
                     other => return Err(format!("unrecognized arguments: {other}")),
                 }
                 index += 1;
             }
-            Ok(Command::Login { curl, help })
+            Ok(Command::Login {
+                gapgpt,
+                curl,
+                har,
+                help,
+            })
         }
-        "logout" => Ok(simple("logout", &rest)),
+        "logout" => {
+            let mut gapgpt = false;
+            let mut help = false;
+            let rest: Vec<&String> = args.collect();
+            for arg in rest {
+                match arg.as_str() {
+                    "--gapgpt" => gapgpt = true,
+                    "-h" | "--help" => help = true,
+                    other => return Err(format!("unrecognized arguments: {other}")),
+                }
+            }
+            if help {
+                Ok(Command::CommandHelp("logout".to_string()))
+            } else {
+                Ok(Command::Logout { gapgpt })
+            }
+        }
         "net-test" => {
             let mut url = None;
             let mut proxy = None;
@@ -483,14 +532,33 @@ pub fn main(argv: &[String]) -> i32 {
             };
             client(&cmd)
         }
-        Command::Login { curl, help } => {
+        Command::Login {
+            gapgpt,
+            curl,
+            har,
+            help,
+        } => {
             if help {
                 println!("{LOGIN_HELP}");
                 return 0;
             }
-            login(curl.as_deref())
+            if har.is_some() && !gapgpt {
+                eprintln!("voicetype: --har is only for --gapgpt");
+                return 2;
+            }
+            if gapgpt {
+                login_gapgpt(curl.as_deref(), har.as_deref())
+            } else {
+                login(curl.as_deref())
+            }
         }
-        Command::Logout => logout(),
+        Command::Logout { gapgpt } => {
+            if gapgpt {
+                logout_gapgpt()
+            } else {
+                logout()
+            }
+        }
         Command::Doctor { help } => {
             if help {
                 println!("{DOCTOR_HELP}");
@@ -862,6 +930,129 @@ fn logout() -> i32 {
         println!("there was no ChatGPT session of VoiceType");
     }
     0
+}
+
+/// `voicetype login --gapgpt` — sign in with gapGPT.
+///
+/// Without a file it asks for the username and the password; with `--curl`
+/// or `--har` it takes the session of the browser instead.
+fn login_gapgpt(curl: Option<&str>, har: Option<&str>) -> i32 {
+    use crate::stt::gapgpt_session;
+    if curl.is_some() && har.is_some() {
+        eprintln!("voicetype: give either --curl or --har, not both");
+        return 2;
+    }
+    let credentials = if let Some(path) = curl {
+        let data = match std::fs::read_to_string(path) {
+            Ok(data) => data,
+            Err(e) => {
+                eprintln!("voicetype: the file could not be read: {e}");
+                return 2;
+            }
+        };
+        match gapgpt_session::decode_curl(&data) {
+            Ok(credentials) => credentials,
+            Err(e) => {
+                eprintln!("voicetype: {e}");
+                return 2;
+            }
+        }
+    } else if let Some(path) = har {
+        let data = match std::fs::read_to_string(path) {
+            Ok(data) => data,
+            Err(e) => {
+                eprintln!("voicetype: the file could not be read: {e}");
+                return 2;
+            }
+        };
+        match gapgpt_session::decode_har(&data) {
+            Ok(credentials) => credentials,
+            Err(e) => {
+                eprintln!("voicetype: {e}");
+                return 2;
+            }
+        }
+    } else {
+        let username = read_prompt("gapGPT username: ");
+        if username.is_empty() {
+            eprintln!("voicetype: the username is required");
+            return 2;
+        }
+        let password = read_password("gapGPT password: ");
+        if password.is_empty() {
+            eprintln!("voicetype: the password is required");
+            return 2;
+        }
+        match gapgpt_session::login_password(&username, &password) {
+            Ok(credentials) => credentials,
+            Err(e) => {
+                eprintln!("voicetype: {e}");
+                return 2;
+            }
+        }
+    };
+    if let Err(e) = gapgpt_session::save_session(&credentials) {
+        eprintln!("voicetype: {e}");
+        return 2;
+    }
+    if credentials.account.is_empty() {
+        println!(
+            "signed in with gapGPT — the session is in {}",
+            gapgpt_session::session_file().display()
+        );
+    } else {
+        println!(
+            "signed in with gapGPT — the account {} is ready",
+            short_account(&credentials.account)
+        );
+    }
+    0
+}
+
+/// `voicetype logout --gapgpt` — remove the session of gapGPT.
+fn logout_gapgpt() -> i32 {
+    if crate::stt::gapgpt_session::clear_session() {
+        println!("signed out of gapGPT");
+    } else {
+        println!("there was no gapGPT session of VoiceType");
+    }
+    0
+}
+
+/// Print a prompt and read one line from the terminal.
+fn read_prompt(prompt: &str) -> String {
+    use std::io::Write as _;
+    print!("{prompt}");
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+    line.trim().to_string()
+}
+
+/// Read a password from the terminal without echoing it.
+fn read_password(prompt: &str) -> String {
+    use std::io::Write as _;
+    print!("{prompt}");
+    let _ = std::io::stdout().flush();
+    let fd = libc::STDIN_FILENO;
+    let mut old: libc::termios = unsafe { std::mem::zeroed() };
+    let mut changed = false;
+    if unsafe { libc::isatty(fd) } == 1 && unsafe { libc::tcgetattr(fd, &mut old) } == 0 {
+        let mut quiet = old;
+        quiet.c_lflag &= !libc::ECHO;
+        if unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &quiet) } == 0 {
+            changed = true;
+        }
+    }
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+    if changed {
+        unsafe {
+            libc::tcsetattr(fd, libc::TCSAFLUSH, &old);
+        }
+    }
+    println!();
+    line.trim_end_matches(['\n', '\r']).to_string()
 }
 
 /// The first part of an account id, the way a person reads it.

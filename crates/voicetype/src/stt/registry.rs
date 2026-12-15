@@ -63,6 +63,7 @@ fn registry() -> &'static Mutex<BTreeMap<String, Factory>> {
         let mut map: BTreeMap<String, Factory> = BTreeMap::new();
         map.insert("google_free".to_string(), _google_free as Factory);
         map.insert("chatgpt".to_string(), _chatgpt as Factory);
+        map.insert("gapgpt".to_string(), _gapgpt as Factory);
         map.insert("google_cloud".to_string(), _google_cloud as Factory);
         map.insert("vosk".to_string(), _vosk as Factory);
         map.insert("whisper".to_string(), _whisper as Factory);
@@ -132,6 +133,10 @@ fn _chatgpt(o: &Options) -> Result<Arc<dyn SttBackend>, STTError> {
     )))
 }
 
+fn _gapgpt(o: &Options) -> Result<Arc<dyn SttBackend>, STTError> {
+    Ok(Arc::new(super::gapgpt::GapGptBackend::new(o.timeout)))
+}
+
 fn _google_cloud(o: &Options) -> Result<Arc<dyn SttBackend>, STTError> {
     Ok(Arc::new(super::google_cloud::GoogleCloudBackend::new(
         &o.google_cloud_keyfile,
@@ -157,6 +162,7 @@ fn _whisper(o: &Options) -> Result<Arc<dyn SttBackend>, STTError> {
 pub fn register_builtins() {
     register("google_free", _google_free);
     register("chatgpt", _chatgpt);
+    register("gapgpt", _gapgpt);
     register("google_cloud", _google_cloud);
     register("vosk", _vosk);
     register("whisper", _whisper);

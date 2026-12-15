@@ -3,6 +3,8 @@
 pub mod base;
 pub mod chatgpt;
 pub mod chunking;
+pub mod gapgpt;
+pub mod gapgpt_session;
 pub mod google_cloud;
 pub mod google_free;
 pub mod login;

@@ -228,22 +228,50 @@ pub fn run_checks() -> Vec<Check> {
         out.push(Check::new("capture backend", true, "alsa (direct)"));
     }
 
-    // the sign-in of ChatGPT: the default provider needs it
-    match crate::stt::session::load_session() {
-        Ok(credentials) => out.push(Check::new(
-            "ChatGPT sign-in",
-            !credentials.expired(),
-            if credentials.expired() {
-                "the session has expired — run `voicetype login`"
-            } else {
-                "the account is signed in"
-            },
-        )),
-        Err(_) => out.push(Check::new(
-            "ChatGPT sign-in",
-            false,
-            "run `voicetype login` or `voicetype login --curl <file>`",
-        )),
+    // the sign-in the configured provider needs
+    let provider = cfg
+        .as_ref()
+        .map(|c| c.stt.provider.as_str())
+        .unwrap_or("chatgpt");
+    let fallback = cfg
+        .as_ref()
+        .map(|c| c.stt.fallback_provider.as_str())
+        .unwrap_or("");
+    if provider == "chatgpt" || fallback == "chatgpt" {
+        match crate::stt::session::load_session() {
+            Ok(credentials) => out.push(Check::new(
+                "ChatGPT sign-in",
+                !credentials.expired(),
+                if credentials.expired() {
+                    "the session has expired — run `voicetype login`"
+                } else {
+                    "the account is signed in"
+                },
+            )),
+            Err(_) => out.push(Check::new(
+                "ChatGPT sign-in",
+                false,
+                "run `voicetype login` or `voicetype login --curl <file>`",
+            )),
+        }
+    }
+    if provider == "gapgpt" || fallback == "gapgpt" {
+        match crate::stt::gapgpt_session::load_session() {
+            Ok(credentials) => out.push(Check::new(
+                "gapGPT sign-in",
+                !credentials.expired(),
+                if credentials.expired() {
+                    "the session has expired — run `voicetype login --gapgpt`"
+                } else {
+                    "the account is signed in"
+                },
+            )),
+            Err(_) => out.push(Check::new(
+                "gapGPT sign-in",
+                false,
+                "run `voicetype login --gapgpt` (or `--curl` / `--har` with a browser session)",
+            )),
+        }
     }
 
     // offline engines

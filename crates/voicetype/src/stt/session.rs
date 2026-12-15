@@ -286,7 +286,7 @@ fn bearer_token_in_text(text: &str) -> Option<String> {
 }
 
 /// The value of a header of a cURL.
-fn header(args: &[String], name: &str) -> Option<String> {
+pub(crate) fn header(args: &[String], name: &str) -> Option<String> {
     let mut index = 0usize;
     while index < args.len() {
         let arg = &args[index];
@@ -318,7 +318,7 @@ fn header(args: &[String], name: &str) -> Option<String> {
 }
 
 /// The cookies of a cURL.
-fn cookie_value(args: &[String]) -> Option<String> {
+pub(crate) fn cookie_value(args: &[String]) -> Option<String> {
     let mut index = 0usize;
     while index < args.len() {
         let arg = &args[index];

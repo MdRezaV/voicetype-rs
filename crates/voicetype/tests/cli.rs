@@ -91,10 +91,28 @@ fn the_commands_still_work_without_a_help() {
     ));
     assert!(matches!(
         parse_args(&args(&["login", "--curl", "/tmp/curl"])).expect("the command"),
-        Command::Login { curl, help } if curl.as_deref() == Some("/tmp/curl") && !help
+        Command::Login { gapgpt: false, curl, help, .. }
+            if curl.as_deref() == Some("/tmp/curl") && !help
+    ));
+    assert!(matches!(
+        parse_args(&args(&["login", "--gapgpt"])).expect("the command"),
+        Command::Login {
+            gapgpt: true,
+            help: false,
+            ..
+        }
+    ));
+    assert!(matches!(
+        parse_args(&args(&["login", "--gapgpt", "--har", "/tmp/x.har"])).expect("the command"),
+        Command::Login { gapgpt: true, har, help: false, .. }
+            if har.as_deref() == Some("/tmp/x.har")
     ));
     assert!(matches!(
         parse_args(&args(&["logout"])).expect("the command"),
-        Command::Logout
+        Command::Logout { gapgpt: false }
+    ));
+    assert!(matches!(
+        parse_args(&args(&["logout", "--gapgpt"])).expect("the command"),
+        Command::Logout { gapgpt: true }
     ));
 }

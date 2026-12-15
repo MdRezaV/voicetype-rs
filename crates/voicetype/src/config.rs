@@ -386,7 +386,14 @@ pub struct Config {
 
 // ---------------------------------------------------------------- validation
 
-pub const PROVIDERS: [&str; 5] = ["chatgpt", "google_free", "google_cloud", "vosk", "whisper"];
+pub const PROVIDERS: [&str; 6] = [
+    "chatgpt",
+    "gapgpt",
+    "google_free",
+    "google_cloud",
+    "vosk",
+    "whisper",
+];
 
 /// Palettes accepted by `overlay.theme`.
 pub const THEME_NAMES: [&str; 8] = [
@@ -1587,7 +1594,7 @@ escape_stops = true
 extra_stops = ["esc"]
 
 [stt]
-provider = "chatgpt"        # chatgpt | google_free | google_cloud | vosk | whisper
+provider = "chatgpt"        # chatgpt | gapgpt | google_free | google_cloud | vosk | whisper
 language = "fa-IR"
 silence_threshold_seconds = 3.0
 timeout_seconds = 60.0

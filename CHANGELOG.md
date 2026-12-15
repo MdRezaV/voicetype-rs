@@ -8,7 +8,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Nothing yet.
+- **The gapGPT provider.** `provider = "gapgpt"` sends the audio to the
+  dictation endpoint of gapgpt.ir with the user's own gapGPT session, as the
+  web application does (the `file`, `request_id` and `duration` multipart
+  fields, the CSRF token and the `__Host-gap_dk` device binding).
+- **The gapGPT sign-in.** `voicetype login --gapgpt` signs in with the
+  username and password; `voicetype login --gapgpt --curl <file>` takes the
+  session from a copied request and `voicetype login --gapgpt --har <file>`
+  from an exported HAR archive. The session is kept in
+  `~/.config/voicetype/gapgpt.json` and renews itself when it can.
+  `voicetype logout --gapgpt` forgets it.
 
 ## [0.1.0] — 2026-12-14
 

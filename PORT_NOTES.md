@@ -129,11 +129,15 @@ The one failure is `test_build_translator_falls_back_to_googletrans`: the
 These are the places where the port is not the original.  Each one is a
 deliberate decision, not an accident.
 
-1. **ChatGPT is the default provider, and there is a sign-in.**  The
-   original starts with `google_free`; the port starts with `chatgpt` — the
-   user's own ChatGPT sign-in, no API key.  The port has two commands the
-   original does not have: `voicetype login` and `voicetype logout`, and a
-   `[stt.chatgpt]` section in the configuration.
+1. **ChatGPT is the default provider, and there are the ChatGPT and gapGPT
+   sign-ins.**  The original starts with `google_free`; the port starts with
+   `chatgpt` — the user's own ChatGPT sign-in, no API key.  The port also has
+   a `gapgpt` provider for the dictation endpoint of gapgpt.ir, with its own
+   sign-in: `--gapgpt` takes a username and password, `--curl` a copied
+   request and `--har` an exported HAR archive, and `logout --gapgpt` forgets
+   the session in `~/.config/voicetype/gapgpt.json`.  The port has two
+   commands the original does not have: `voicetype login` and
+   `voicetype logout`, and a `[stt.chatgpt]` section in the configuration.
 
    The transcription goes to the same endpoint the ChatGPT desktop app
    uses (`https://chatgpt.com/backend-api/transcribe`), the way the two

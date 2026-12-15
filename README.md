@@ -201,11 +201,13 @@ voicetype translate <text>  # translate a text
 voicetype transcribe --input <file> --output <file>
 ```
 
-And the sign-in of ChatGPT:
+And the sign-ins of ChatGPT and gapGPT:
 
 ```sh
-voicetype login             # sign in
-voicetype logout            # forget the session
+voicetype login                 # sign in with ChatGPT
+voicetype login --gapgpt        # sign in with gapGPT
+voicetype logout --gapgpt       # forget the gapGPT session
+voicetype logout                # forget the ChatGPT session
 ```
 
 Every command has its own help:
@@ -220,6 +222,7 @@ voicetype login --help
 | provider | offline | needs | notes |
 | --- | --- | --- | --- |
 | `chatgpt` | no | your own ChatGPT sign-in | the default; no API key, no account of ours |
+| `gapgpt` | no | your own gapGPT sign-in | the dictation endpoint of gapgpt.ir |
 | `google_free` | no | nothing | the free endpoint of the web interface |
 | `google_cloud` | no | a key file | the official Google Cloud API |
 | `vosk` | yes | a model on disk | streaming, the fast one |
@@ -245,7 +248,39 @@ own. There are two ways in, and both of them are yours:
 
 > The endpoint is private and undocumented: it belongs to the ChatGPT desktop
 > application, it can change, and it is **not** the OpenAI platform API. The
-> other four providers are all still there.
+> other providers are all still there.
+
+### gapGPT
+
+The `gapgpt` backend sends the audio to the dictation endpoint of
+[gapgpt.ir](https://gapgpt.ir) (`/api/v1/transcribe_audio`) with **your own
+sign-in** — no API key and no account of ours. The session is kept in
+`~/.config/voicetype/gapgpt.json` (mode `0600`).
+
+There are three ways in:
+
+1. **Username and password.** `voicetype login --gapgpt` asks for your gapGPT
+   username and password and keeps the session (it renews it with the refresh
+   token while it can).
+2. **A copied request.** A request of `gapgpt.ir` copied as a cURL from the
+   developer tools of the browser carries the `accessToken` and
+   `__Host-gap_dk` cookies:
+
+   ```sh
+   voicetype login --gapgpt --curl ~/curl
+   ```
+
+3. **An exported HAR archive.** A HAR file exported by the browser with a
+   dictation request of `gapgpt.ir` carries the same cookies:
+
+   ```sh
+   voicetype login --gapgpt --har ~/gapgpt.har
+   ```
+
+> The gapGPT endpoint is the private endpoint of its web application: it can
+> change, and it may be limited by the quota of your gapGPT account. A browser
+> session copied from a cURL or a HAR carries no refresh token, so when its
+> access token expires, sign in again.
 
 ## Configuration
 
@@ -270,7 +305,7 @@ escape_stops = true
 extra_stops = ["esc"]
 
 [stt]
-provider = "chatgpt"       # chatgpt | google_free | google_cloud | vosk | whisper
+provider = "chatgpt"       # chatgpt | gapgpt | google_free | google_cloud | vosk | whisper
 language = "fa-IR"
 silence_threshold_seconds = 3.0
 timeout_seconds = 60.0
@@ -431,7 +466,7 @@ silence detection; the speech-to-text backends; the translation; the card; the
 theme; the control socket and its commands; the command line.
 
 It differs in eleven deliberate ways — the default provider is ChatGPT and
-there is a sign-in, the native Vosk and Whisper backends are not linked, only
+there are the ChatGPT and gapGPT sign-ins, the native Vosk and Whisper backends are not linked, only
 the Google translation service is implemented, the drawing is not
 pixel-identical, the live preview fades in, `doctor` checks fewer things, the
 install hints name cargo features, the key codes come from the kernel's table,
