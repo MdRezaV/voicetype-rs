@@ -52,7 +52,7 @@ jobs:
           cp README.md LICENSE NOTICE.md dist/voicetype-${{ matrix.label }}/
           tar -czf dist/voicetype-${{ matrix.label }}.tar.gz -C dist voicetype-${{ matrix.label }}
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: dist/voicetype-${{ matrix.label }}.tar.gz
           generate_release_notes: true
